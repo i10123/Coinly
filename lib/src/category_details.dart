@@ -184,8 +184,6 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
     final share = allExpenses <= 0 ? 0.0 : total / allExpenses;
     final average = operations.isEmpty ? 0.0 : total / operations.length;
     final change = percentChange(total, previous);
-    final rebuy =
-        rebuyStats(widget.transactions, category: widget.name, range: range);
     final comparisonColor = change == null || change.abs().round() == 0
         ? _muted
         : change > 0
@@ -328,10 +326,6 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
                   ],
                 ),
               ),
-              if (rebuy.rated > 0) ...[
-                const SizedBox(height: 12),
-                RebuySummaryCard(stats: rebuy),
-              ],
               const SizedBox(height: 26),
               const Text(
                 'История операций',

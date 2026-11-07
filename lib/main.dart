@@ -33,8 +33,6 @@ part 'src/category_details.dart';
 part 'src/goal_deposit.dart';
 part 'src/home_widgets.dart';
 part 'src/insights.dart';
-part 'src/phrase_entry.dart';
-part 'src/rebuy.dart';
 part 'src/reminders.dart';
 part 'src/transactions_page.dart';
 
@@ -553,23 +551,6 @@ const _englishStrings = <String, String>{
   'Время напоминания': 'Reminder time',
   'Разрешите уведомления для Coinly в настройках телефона':
       'Allow notifications for Coinly in the phone settings',
-  'Купили бы снова?': 'Would you buy it again?',
-  'Да': 'Yes',
-  'Не уверен': 'Not sure',
-  'Нет': 'No',
-  'Скрыть': 'Hide',
-  'Крупные покупки последних дней. Ответ поможет замечать импульсивные траты.':
-      'Large purchases from the last few days. Your answer helps you notice impulse spending.',
-  'Осознанные траты': 'Mindful spending',
-  'Вопрос «Купили бы снова?»': '“Would you buy it again?” question',
-  'Приостановлен: вы редко отвечали': 'Paused: you rarely answered',
-  'О крупных покупках через 3–14 дней':
-      'About large purchases after 3–14 days',
-  'Подсказка при новой трате': 'Hint for new expenses',
-  'Если о покупках в категории часто жалеете':
-      'When you often regret purchases in a category',
-  'Спрашивать обо всех категориях': 'Ask about all categories',
-  'Например: кофе 4,5 вчера': 'For example: coffee 4.5 yesterday',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -1680,10 +1661,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     final preference = await widget.storage.widgetAmountsHidden();
     final (reminderEnabled, reminderMinutes) =
         await widget.storage.reminderSettings();
-    final rebuy = await widget.storage.rebuyPreferences();
     if (!mounted) return;
     setState(() {
-      _rebuy = rebuy;
       _widgetHidePreference = preference;
       _reminderEnabled = reminderEnabled;
       _reminderMinutes = reminderMinutes;
@@ -1693,59 +1672,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   var _reminderEnabled = false;
   var _reminderMinutes = _defaultReminderMinutes;
-  var _rebuy = const RebuyPreferences();
-
-  List<MoneyTransaction> _currentRebuyCandidates() {
-    final now = DateTime.now();
-    if (_tourActive ||
-        !_rebuy.enabled ||
-        _rebuy.isDismissed(now) ||
-        _rebuy.isPaused(_transactions, now)) {
-      return const [];
-    }
-    return rebuyCandidates(
-      transactions: _transactions,
-      now: now,
-      mutedCategories: _rebuy.mutedCategories,
-    );
-  }
-
-  /// Applies [change] to the latest preferences, so a page holding an older
-  /// copy (Settings) cannot overwrite newer usage data.
-  Future<RebuyPreferences> _updateRebuy(
-      RebuyPreferences Function(RebuyPreferences value) change) async {
-    final value = change(_rebuy);
-    if (mounted) setState(() => _rebuy = value);
-    await widget.storage.saveRebuyPreferences(value);
-    return value;
-  }
-
-  Future<void> _answerRebuy(
-      MoneyTransaction transaction, RebuyAnswer answer) async {
-    // Operations are replaced on edits and renames; find the current one.
-    final index = _transactions.indexOf(transaction);
-    if (index == -1) return;
-    setState(() =>
-        _transactions[index] = transaction.copyWith(rebuy: answer));
-    await _persist();
-  }
-
-  Future<void> _dismissRebuy() => _updateRebuy((value) => value.copyWith(
-      dismissedUntil: () => DateTime.now().add(const Duration(days: 7))));
-
-  Future<void> _muteRebuyCategory(String category) =>
-      _updateRebuy((value) => value.copyWith(
-          mutedCategories: {...value.mutedCategories, category}));
-
-  void _rememberShownRebuy(List<MoneyTransaction> candidates) {
-    if (candidates.isEmpty) return;
-    final updated =
-        _rebuy.withShown(candidates.map(rebuyKey), DateTime.now());
-    if (updated == null) return;
-    _rebuy = updated;
-    unawaited(widget.storage.saveRebuyPreferences(updated));
-  }
-
   /// Returns false when the notification permission was refused.
   Future<bool> _setReminder(bool enabled, int minutes) async {
     if (enabled && !await DailyReminder.requestPermission()) return false;
@@ -1906,8 +1832,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         initial: initial,
         accounts: _accounts,
         categories: _categories,
-        history: List.of(_transactions),
-        rebuyHintEnabled: _rebuy.hintEnabled,
       ),
     );
     final created = result?.transaction;
@@ -1934,7 +1858,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         accounts: _accounts,
         categories: _categories,
         transaction: transaction,
-        history: List.of(_transactions),
       ),
     );
     if (result == null) return;
@@ -2117,12 +2040,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         renameCategoryInTransactions(_transactions, previousName, updatedName);
     // Update in place: open pages keep a reference to this list.
     setState(() => _transactions.setAll(0, renamed));
-    if (_rebuy.mutedCategories.contains(previousName)) {
-      _updateRebuy((value) => value.copyWith(mutedCategories: {
-            ...value.mutedCategories.where((name) => name != previousName),
-            updatedName,
-          }));
-    }
   }
 
   Future<void> _addCard() async {
@@ -2409,9 +2326,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   @override
   Widget build(BuildContext context) {
-    final rebuy = _currentRebuyCandidates();
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _rememberShownRebuy(rebuy));
     final pages = [
       DashboardPage(
         balance: _balance,
@@ -2426,10 +2340,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onShowAll: () => _changeTab(1),
         onShowAccounts: () => _changeTab(2),
         onSettings: _openSettings,
-        rebuyCandidates: rebuy,
-        onRebuyAnswer: _answerRebuy,
-        onRebuyDismiss: _dismissRebuy,
-        onRebuyMuteCategory: _muteRebuyCategory,
       ),
       TransactionsPage(
         transactions: _transactions,
@@ -2529,9 +2439,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         reminderEnabled: _reminderEnabled,
         reminderMinutes: _reminderMinutes,
         onReminderChanged: _setReminder,
-        rebuy: _rebuy,
-        rebuyPaused: _rebuy.isPaused(_transactions, DateTime.now()),
-        onRebuyChanged: _updateRebuy,
       ),
     ));
     if (mounted) setState(() {});
@@ -2930,15 +2837,7 @@ class SettingsPage extends StatefulWidget {
     this.reminderEnabled = false,
     this.reminderMinutes = _defaultReminderMinutes,
     this.onReminderChanged,
-    this.rebuy = const RebuyPreferences(),
-    this.rebuyPaused = false,
-    this.onRebuyChanged,
   });
-
-  final RebuyPreferences rebuy;
-  final bool rebuyPaused;
-  final Future<RebuyPreferences> Function(
-      RebuyPreferences Function(RebuyPreferences value) change)? onRebuyChanged;
 
   final bool reminderEnabled;
   final int reminderMinutes;
@@ -2982,15 +2881,6 @@ class _SettingsPageState extends State<SettingsPage> {
   late bool _widgetAmountsHidden;
   late bool _reminderEnabled;
   late int _reminderMinutes;
-  late RebuyPreferences _rebuy;
-  late bool _rebuyPaused;
-
-  Future<void> _changeRebuy(
-      RebuyPreferences Function(RebuyPreferences value) change) async {
-    setState(() => _rebuy = change(_rebuy));
-    final saved = await widget.onRebuyChanged?.call(change);
-    if (saved != null && mounted) setState(() => _rebuy = saved);
-  }
 
   Future<void> _changeReminder(bool enabled, int minutes) async {
     final applied = await widget.onReminderChanged?.call(enabled, minutes);
@@ -3025,8 +2915,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _widgetAmountsHidden = widget.widgetAmountsHidden;
     _reminderEnabled = widget.reminderEnabled;
     _reminderMinutes = widget.reminderMinutes;
-    _rebuy = widget.rebuy;
-    _rebuyPaused = widget.rebuyPaused;
     _hasPin = widget.hasPin;
     _biometricsEnabled = widget.biometricsEnabled;
     _currency = widget.currency;
@@ -3342,49 +3230,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           onTap: _selectReminderTime,
                         ),
                       ],
-                      ],
-                      const SizedBox(height: 28),
-                      const Text('Осознанные траты',
-                          style: TextStyle(
-                              color: _muted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 10),
-                      _SettingsSwitchRow(
-                        icon: Icons.replay_rounded,
-                        color: const Color(0xFFC7A7FF),
-                        title: 'Вопрос «Купили бы снова?»',
-                        subtitle: _rebuy.enabled && _rebuyPaused
-                            ? 'Приостановлен: вы редко отвечали'
-                            : 'О крупных покупках через 3–14 дней',
-                        value: _rebuy.enabled && !_rebuyPaused,
-                        onChanged: (value) {
-                          if (value) setState(() => _rebuyPaused = false);
-                          _changeRebuy((prefs) => value
-                              ? prefs.copyWith(enabled: true).resetUsage()
-                              : prefs.copyWith(enabled: false));
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      _SettingsSwitchRow(
-                        icon: Icons.lightbulb_outline_rounded,
-                        color: const Color(0xFFC7A7FF),
-                        title: 'Подсказка при новой трате',
-                        subtitle: 'Если о покупках в категории часто жалеете',
-                        value: _rebuy.hintEnabled,
-                        onChanged: (value) => _changeRebuy(
-                            (prefs) => prefs.copyWith(hintEnabled: value)),
-                      ),
-                      if (_rebuy.mutedCategories.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        _SettingsRow(
-                          icon: Icons.restart_alt_rounded,
-                          color: const Color(0xFFC7A7FF),
-                          title: 'Спрашивать обо всех категориях',
-                          subtitle: _rebuy.mutedCategories.map(_tr).join(', '),
-                          onTap: () => _changeRebuy((prefs) =>
-                              prefs.copyWith(mutedCategories: const {})),
-                        ),
                       ],
                       const SizedBox(height: 28),
                       const Text('Данные',
@@ -4378,16 +4223,7 @@ class DashboardPage extends StatelessWidget {
     required this.onShowAccounts,
     required this.onSettings,
     this.onDepositGoal,
-    this.rebuyCandidates = const [],
-    this.onRebuyAnswer,
-    this.onRebuyDismiss,
-    this.onRebuyMuteCategory,
   });
-  final List<MoneyTransaction> rebuyCandidates;
-  final void Function(MoneyTransaction transaction, RebuyAnswer answer)?
-      onRebuyAnswer;
-  final VoidCallback? onRebuyDismiss;
-  final ValueChanged<String>? onRebuyMuteCategory;
   final double balance;
   final List<MoneyTransaction> transactions;
   final List<BudgetAccount> accounts;
@@ -4501,17 +4337,6 @@ class DashboardPage extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           ...transactions.take(3).map((item) => TransactionTile(item: item)),
-          // Kept at the very bottom: the guided tour highlights fixed
-          // positions above it.
-          if (rebuyCandidates.isNotEmpty && onRebuyAnswer != null) ...[
-            const SizedBox(height: 24),
-            RebuyCard(
-              candidates: rebuyCandidates,
-              onAnswer: onRebuyAnswer!,
-              onDismiss: onRebuyDismiss ?? () {},
-              onMuteCategory: onRebuyMuteCategory ?? (_) {},
-            ),
-          ],
         ],
       ),
     );
@@ -6340,7 +6165,6 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
         .fold<double>(0, (sum, item) => sum + item.amount.abs());
     final categories =
         expenseCategoryTotals(periodTransactions, widget.categories);
-    final rebuy = rebuyStats(periodTransactions);
     final monthlyData = _monthlyFlow(widget.transactions, _selectedMonth);
     final periodShort = analyticsPeriodShort(_period, range);
     return PageFrame(
@@ -6422,11 +6246,6 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                   ),
                   const SizedBox(height: 10),
                 ]),
-          ],
-          // Shown only once the user has said "no" to a purchase here.
-          if (rebuy.no > 0) ...[
-            const SizedBox(height: 2),
-            RebuySummaryCard(stats: rebuy, total: expenses),
           ],
           const SizedBox(height: 22),
           const Text(
@@ -7363,19 +7182,12 @@ class AddTransactionSheet extends StatefulWidget {
       required this.initial,
       required this.accounts,
       required this.categories,
-      this.transaction,
-      this.history = const [],
-      this.rebuyHintEnabled = false});
+      this.transaction});
   final bool dark;
   final TransactionKind initial;
   final List<BudgetAccount> accounts;
   final List<FinanceCategory> categories;
   final MoneyTransaction? transaction;
-
-  /// Past operations: phrase entry learns categories from them, and the
-  /// "would you buy it again" hint reads their ratings.
-  final List<MoneyTransaction> history;
-  final bool rebuyHintEnabled;
   @override
   State<AddTransactionSheet> createState() => _AddTransactionSheetState();
 }
@@ -7388,100 +7200,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   late DateTime date;
   final amount = TextEditingController();
   final title = TextEditingController();
-  final _titleFocus = FocusNode();
-  RebuyAnswer? _rebuy;
-
-  // Fields the user changed by hand are never overwritten by phrase entry.
-  var _amountTouched = false;
-  var _categoryTouched = false;
-  var _dateTouched = false;
-  var _accountTouched = false;
-  String? _recognized;
-
-  /// Categories whose hint was already shown today, across form openings.
-  static final _rebuyHintShown = <String, int>{};
-  final _rebuyHintsThisForm = <String>{};
-
-  bool get _phraseEntryEnabled =>
-      widget.transaction == null && kind != TransactionKind.transfer;
-
-  void _applyPhrase() {
-    if (!_phraseEntryEnabled) return;
-    final parsed = parsePhrase(
-      title.text,
-      now: DateTime.now(),
-      accounts: widget.accounts,
-      categories: kind == TransactionKind.expense ? widget.categories : const [],
-      history: widget.history,
-    );
-    if (!parsed.recognizedAnything) return;
-    final english = _appLanguage == AppLanguage.english;
-    final parts = <String>[];
-    final applyAmount = parsed.amount != null && !_amountTouched;
-    final applyDate = parsed.date != null && !_dateTouched;
-    final applyAccount = parsed.account != null && !_accountTouched;
-    setState(() {
-      if (applyAmount) {
-        amount.text =
-            parsed.amount!.toStringAsFixed(2).replaceAll('.', ',');
-        parts.add(_money(parsed.amount!));
-      }
-      if (applyDate) {
-        date = parsed.date!;
-        parts.add(_operationDateLabel(date));
-      }
-      if (applyAccount) {
-        account = widget.accounts
-            .firstWhere((item) => item.name == parsed.account);
-        parts.add(account.name);
-      }
-      if (parsed.category != null &&
-          !_categoryTouched &&
-          kind == TransactionKind.expense) {
-        category = widget.categories
-            .firstWhere((item) => item.name == parsed.category);
-        parts.add(_tr(category.name));
-      }
-      if (parts.isNotEmpty) {
-        // Keep only the words: amounts and dates would pollute the comment
-        // and future learning.
-        title.text = parsed.commentWithout(
-          amount: applyAmount,
-          date: applyDate,
-          account: applyAccount,
-        );
-        final label = english ? 'Recognized' : 'Распознано';
-        _recognized = '$label: ${parts.join(' · ')}';
-      }
-    });
-  }
-
-  String? _rebuyHintFor(FinanceCategory item) {
-    if (!widget.rebuyHintEnabled ||
-        widget.transaction != null ||
-        kind != TransactionKind.expense) {
-      return null;
-    }
-    final now = DateTime.now();
-    final stats = rebuyHint(widget.history, item.name, now);
-    if (stats == null) return null;
-    final today = _dayKey(now);
-    if (!_rebuyHintsThisForm.contains(item.name)) {
-      if (_rebuyHintShown[item.name] == today) return null;
-      _rebuyHintShown[item.name] = today;
-      _rebuyHintsThisForm.add(item.name);
-    }
-    return rebuyHintText(item.name, stats);
-  }
 
   @override
   void initState() {
     super.initState();
-    _titleFocus.addListener(() {
-      if (!_titleFocus.hasFocus) _applyPhrase();
-    });
     final transaction = widget.transaction;
-    _rebuy = transaction?.rebuy;
     kind = transaction?.kind ?? widget.initial;
     account = widget.accounts.firstWhere(
       (item) => item.name == transaction?.account,
@@ -7514,7 +7237,6 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
 
   @override
   void dispose() {
-    _titleFocus.dispose();
     amount.dispose();
     title.dispose();
     super.dispose();
@@ -7523,7 +7245,6 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   @override
   Widget build(BuildContext context) {
     final surface = widget.dark ? const Color(0xFF202632) : Colors.white;
-    final rebuyHint = _rebuyHintFor(category);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -7603,7 +7324,6 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                   ),
                   inputFormatters: [_moneyInputFormatter],
                   autofocus: true,
-                  onChanged: (_) => _amountTouched = true,
                   style: const TextStyle(
                       fontSize: 28, fontWeight: FontWeight.w800),
                   decoration: InputDecoration(
@@ -7629,69 +7349,21 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                                 icon: item.icon,
                                 color: item.color,
                                 selected: category == item,
-                                onTap: () => setState(() {
-                                  category = item;
-                                  _categoryTouched = true;
-                                }),
+                                onTap: () => setState(() => category = item),
                               ))
                           .toList()),
-                  if (rebuyHint != null) ...[
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        rebuyHint,
-                        style: const TextStyle(
-                            color: _muted, fontSize: 12, height: 1.35),
-                      ),
-                    ),
-                  ],
                 ],
                 const SizedBox(height: 14),
                 TextField(
                     controller: title,
-                    focusNode: _titleFocus,
                     keyboardType: TextInputType.text,
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     maxLines: 1,
                     textAlignVertical: TextAlignVertical.center,
-                    onSubmitted: (_) => _applyPhrase(),
                     decoration: InputDecoration(
                         labelText: _tr('Комментарий (необязательно)'),
-                        hintText: _phraseEntryEnabled
-                            ? _tr('Например: кофе 4,5 вчера')
-                            : null,
                         prefixIcon: Icon(Icons.edit_outlined))),
-                if (_recognized != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, left: 4),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _recognized!,
-                        style: const TextStyle(color: _mint, fontSize: 12),
-                      ),
-                    ),
-                  ),
-                if (widget.transaction != null &&
-                    kind == TransactionKind.expense) ...[
-                  const SizedBox(height: 14),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Купили бы снова?',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                  const SizedBox(height: 8),
-                  PillSelector<RebuyAnswer?>(
-                    value: _rebuy,
-                    onChanged: (value) => setState(() => _rebuy = value),
-                    options: RebuyAnswer.values
-                        .map((answer) =>
-                            SelectorOption<RebuyAnswer?>(answer, answer.label))
-                        .toList(),
-                  ),
-                ],
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
@@ -7712,41 +7384,24 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       label: 'Куда',
                       accounts: widget.accounts,
                       selected: account,
-                      onChanged: (item) => setState(() {
-                            account = item;
-                            _accountTouched = true;
-                          })),
+                      onChanged: (item) => setState(() => account = item)),
                 ] else if (kind == TransactionKind.income) ...[
                   AccountChoiceGroup(
                       label: 'Куда поступили',
                       accounts: widget.accounts,
                       selected: account,
-                      onChanged: (item) => setState(() {
-                            account = item;
-                            _accountTouched = true;
-                          })),
+                      onChanged: (item) => setState(() => account = item)),
                 ] else
                   AccountChoiceGroup(
                       label: 'Списать со счёта',
                       accounts: widget.accounts,
                       selected: account,
-                      onChanged: (item) => setState(() {
-                            account = item;
-                            _accountTouched = true;
-                          })),
+                      onChanged: (item) => setState(() => account = item)),
                 const SizedBox(height: 23),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: () {
-                      if (_titleFocus.hasFocus && _phraseEntryEnabled) {
-                        // Show what the phrase filled in before saving:
-                        // nothing is saved without the user seeing it.
-                        final before = _recognized;
-                        _applyPhrase();
-                        _titleFocus.unfocus();
-                        if (_recognized != before) return;
-                      }
                       final value = double.tryParse(
                         amount.text.replaceAll(',', '.'),
                       );
@@ -7787,9 +7442,6 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                           category: kind == TransactionKind.expense
                               ? category.name
                               : null,
-                          rebuy: kind == TransactionKind.expense
-                              ? _rebuy
-                              : null,
                         )),
                       );
                     },
@@ -7821,12 +7473,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         initialDate: date,
         firstDate: DateTime(2020),
         lastDate: DateTime(2100));
-    if (selected != null) {
-      setState(() {
-        date = selected;
-        _dateTouched = true;
-      });
-    }
+    if (selected != null) setState(() => date = selected);
   }
 }
 
@@ -8572,8 +8219,7 @@ class MoneyTransaction {
       this.fromAccount,
       this.date,
       this.category,
-      this.goal,
-      this.rebuy});
+      this.goal});
   final String title, subtitle;
   final double amount;
   final IconData icon;
@@ -8588,9 +8234,6 @@ class MoneyTransaction {
 
   /// Savings goal that received a [TransactionKind.savings] deposit.
   final String? goal;
-
-  /// The answer to "Would you buy it again?" for an expense.
-  final RebuyAnswer? rebuy;
 
   /// The category an expense belongs to, or null for other kinds.
   String? get categoryName =>
@@ -8607,7 +8250,6 @@ class MoneyTransaction {
     DateTime? date,
     String? category,
     String? goal,
-    RebuyAnswer? rebuy,
   }) =>
       MoneyTransaction(
         title ?? this.title,
@@ -8621,7 +8263,6 @@ class MoneyTransaction {
         date: date ?? this.date,
         category: category ?? this.category,
         goal: goal ?? this.goal,
-        rebuy: rebuy ?? this.rebuy,
       );
 
   Map<String, dynamic> toJson() => {
@@ -8636,7 +8277,6 @@ class MoneyTransaction {
         'date': date?.toIso8601String(),
         if (category != null) 'category': category,
         if (goal != null) 'goal': goal,
-        if (rebuy != null) 'rebuy': rebuy!.name,
       };
 
   factory MoneyTransaction.fromJson(Map<String, dynamic> json) {
@@ -8658,9 +8298,6 @@ class MoneyTransaction {
       date: DateTime.tryParse(json['date'] as String? ?? ''),
       category: _nonEmptyString(json['category']),
       goal: _nonEmptyString(json['goal']),
-      rebuy: kind == TransactionKind.expense
-          ? RebuyAnswer.fromName(json['rebuy'])
-          : null,
     );
   }
 }
@@ -8826,25 +8463,6 @@ class AppStorage {
   Future<void> setWidgetAmountsHidden(bool hidden) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(_widgetHideAmountsKey, hidden);
-  }
-
-  static const _rebuyKey = 'coinly_rebuy_preferences_v1';
-
-  Future<RebuyPreferences> rebuyPreferences() async {
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      final source = preferences.getString(_rebuyKey);
-      if (source == null) return const RebuyPreferences();
-      return RebuyPreferences.fromJson(
-          Map<String, dynamic>.from(jsonDecode(source) as Map));
-    } catch (_) {
-      return const RebuyPreferences();
-    }
-  }
-
-  Future<void> saveRebuyPreferences(RebuyPreferences value) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_rebuyKey, jsonEncode(value.toJson()));
   }
 
   static const _reminderEnabledKey = 'coinly_reminder_enabled_v1';
