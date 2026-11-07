@@ -74,11 +74,29 @@ class DailyReminder {
     }
   }
 
-  /// Replaces all planned reminders.
+  static Future<void> _queue = Future.value();
+  static var _generation = 0;
+
+  /// Replaces all planned reminders. Calls run one after another and only the
+  /// latest one is applied, so quick successive saves cannot interleave.
   static Future<void> reschedule({
     required bool enabled,
     required int minutes,
     required Iterable<MoneyTransaction> transactions,
+  }) {
+    final generation = ++_generation;
+    final snapshot = List.of(transactions);
+    return _queue = _queue.catchError((_) {}).then((_) {
+      if (generation != _generation) return null;
+      return _reschedule(
+          enabled: enabled, minutes: minutes, transactions: snapshot);
+    });
+  }
+
+  static Future<void> _reschedule({
+    required bool enabled,
+    required int minutes,
+    required List<MoneyTransaction> transactions,
   }) async {
     if (!_supported || !await _initialize()) return;
     try {

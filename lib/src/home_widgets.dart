@@ -105,7 +105,10 @@ Future<void> syncHomeWidgets(Map<String, String> snapshot) async {
 void _handleWidgetLink(Object? link) {
   final action =
       widgetActionFromUri(link is String ? Uri.tryParse(link) : null);
-  if (action != null) _pendingWidgetAction.value = action;
+  if (action == null) return;
+  // Reset first: a ValueNotifier ignores a repeat of the same value.
+  _pendingWidgetAction.value = null;
+  _pendingWidgetAction.value = action;
 }
 
 /// Listens for widget taps for the whole app lifetime.

@@ -31,10 +31,11 @@ const _rebuyHistoryDays = 183;
 DateTime _calendarDay(DateTime date) =>
     DateTime(date.year, date.month, date.day);
 
-/// Stable enough to recognise an operation between launches.
+/// Recognises an operation between launches. Only the date and the amount
+/// are used: renaming a category or an account must not change the key.
 String rebuyKey(MoneyTransaction transaction) =>
     '${_dateOf(transaction).toIso8601String()}|'
-    '${transaction.amount.toStringAsFixed(2)}|${transaction.title}';
+    '${transaction.amount.toStringAsFixed(2)}';
 
 /// The 75th percentile of [values] (nearest-rank).
 double _percentile75(List<double> values) {

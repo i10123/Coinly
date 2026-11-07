@@ -156,6 +156,44 @@ void main() {
     expect(parsed.comment, 'Капучино с собой');
   });
 
+  group('review fixes', () {
+    test('"2 кофе 4.5" is an amount, not the 4th of May', () {
+      final parsed = _parse('2 кофе 4.5');
+      expect(parsed.amount, 4.5);
+      expect(parsed.date, isNull);
+      expect(parsed.comment, '2 кофе');
+    });
+
+    test('numbers beyond the amount field limit are ignored', () {
+      final parsed = _parse('посылка трек 80012345678901');
+      expect(parsed.amount, isNull);
+      expect(parsed.comment, 'посылка трек 80012345678901');
+    });
+
+    test('parts that were not applied stay in the comment', () {
+      final parsed = _parse('такси 2 чел вчера нал');
+      expect(parsed.amount, 2);
+      expect(parsed.commentWithout(amount: false), 'такси 2 чел');
+      expect(parsed.commentWithout(date: false), 'такси чел вчера');
+      expect(parsed.commentWithout(account: false), 'такси чел нал');
+      expect(parsed.commentWithout(amount: false, date: false, account: false),
+          'такси 2 чел вчера нал');
+    });
+
+    test('currency and joined thousands follow the amount', () {
+      final parsed = _parse('ноутбук 1 200 руб');
+      expect(parsed.amount, 1200);
+      expect(parsed.commentWithout(), 'ноутбук');
+      expect(parsed.commentWithout(amount: false), 'ноутбук 1 200 руб');
+    });
+
+    test('account names keep their original spelling when not applied', () {
+      final parsed = _parse('бензин 40 Карта 4821');
+      expect(parsed.account, 'Карта 4821');
+      expect(parsed.commentWithout(account: false), 'бензин Карта 4821');
+    });
+  });
+
   test('plain comments are left alone', () {
     final parsed = _parse('подарок маме');
     expect(parsed.recognizedAnything, isFalse);

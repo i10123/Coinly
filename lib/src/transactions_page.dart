@@ -26,6 +26,17 @@ class _TransactionsPageState extends State<TransactionsPage> {
   final _searchController = TextEditingController();
 
   @override
+  void didUpdateWidget(covariant TransactionsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A renamed or deleted category must not keep filtering by its old name.
+    final names = {for (final item in widget.categories) item.name};
+    final kept = _filter.categories.where(names.contains).toSet();
+    if (kept.length != _filter.categories.length) {
+      _filter = _filter.copyWith(categories: kept);
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();

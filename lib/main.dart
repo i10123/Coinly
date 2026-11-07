@@ -778,6 +778,14 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
   late Duration _lockDelay;
   DateTime? _backgroundedAt;
   var _startInterfaceTour = false;
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Locks the app. Sheets and pages opened above the home screen are closed
+  /// first, otherwise they would stay visible on top of the PIN screen.
+  void _lock() {
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    setState(() => _unlocked = false);
+  }
 
   @override
   void initState() {
@@ -820,12 +828,12 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
       if (leftAt != null &&
           DateTime.now().difference(leftAt) >= _lockDelay &&
           mounted) {
-        setState(() => _unlocked = false);
+        _lock();
       }
       return;
     }
     if (state == AppLifecycleState.detached && mounted) {
-      setState(() => _unlocked = false);
+      _lock();
     }
   }
 
@@ -937,6 +945,7 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final base = _dark ? ThemeData.dark() : ThemeData.light();
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Coinly',
       debugShowCheckedModeBanner: false,
       theme: base.copyWith(
@@ -1634,6 +1643,12 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _activateTourStep(0));
     }
     _pendingWidgetAction.addListener(_handleWidgetAction);
+    // A widget tap arrives before the app is resumed; handle it after the
+    // resume and its PIN check have been applied.
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => WidgetsBinding.instance
+          .addPostFrameCallback((_) => _handleWidgetAction()),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleWidgetAction());
     _loadWidgetPreference();
   }
@@ -1650,10 +1665,12 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   @override
   void dispose() {
     _pendingWidgetAction.removeListener(_handleWidgetAction);
+    _lifecycleListener.dispose();
     _dashboardScrollController.dispose();
     super.dispose();
   }
 
+  late final AppLifecycleListener _lifecycleListener;
   bool? _widgetHidePreference;
 
   /// Amounts on the home screen are hidden by default when a PIN is set.
@@ -1693,9 +1710,14 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     );
   }
 
-  Future<void> _saveRebuy(RebuyPreferences value) async {
+  /// Applies [change] to the latest preferences, so a page holding an older
+  /// copy (Settings) cannot overwrite newer usage data.
+  Future<RebuyPreferences> _updateRebuy(
+      RebuyPreferences Function(RebuyPreferences value) change) async {
+    final value = change(_rebuy);
     if (mounted) setState(() => _rebuy = value);
     await widget.storage.saveRebuyPreferences(value);
+    return value;
   }
 
   Future<void> _answerRebuy(
@@ -1708,11 +1730,12 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     await _persist();
   }
 
-  Future<void> _dismissRebuy() => _saveRebuy(_rebuy.copyWith(
+  Future<void> _dismissRebuy() => _updateRebuy((value) => value.copyWith(
       dismissedUntil: () => DateTime.now().add(const Duration(days: 7))));
 
-  Future<void> _muteRebuyCategory(String category) => _saveRebuy(
-      _rebuy.copyWith(mutedCategories: {..._rebuy.mutedCategories, category}));
+  Future<void> _muteRebuyCategory(String category) =>
+      _updateRebuy((value) => value.copyWith(
+          mutedCategories: {...value.mutedCategories, category}));
 
   void _rememberShownRebuy(List<MoneyTransaction> candidates) {
     if (candidates.isEmpty) return;
@@ -1766,7 +1789,13 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   void _handleWidgetAction() {
     final action = _pendingWidgetAction.value;
-    if (action == null || !mounted || _tourActive) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (action == null ||
+        !mounted ||
+        _tourActive ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      return;
+    }
     _pendingWidgetAction.value = null;
     // Close anything open on top of the home screen first.
     Navigator.of(context).popUntil((route) => route.isFirst);
@@ -2088,6 +2117,12 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         renameCategoryInTransactions(_transactions, previousName, updatedName);
     // Update in place: open pages keep a reference to this list.
     setState(() => _transactions.setAll(0, renamed));
+    if (_rebuy.mutedCategories.contains(previousName)) {
+      _updateRebuy((value) => value.copyWith(mutedCategories: {
+            ...value.mutedCategories.where((name) => name != previousName),
+            updatedName,
+          }));
+    }
   }
 
   Future<void> _addCard() async {
@@ -2368,6 +2403,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           widget.storage.completeInterfaceTour(),
         ]));
     _syncWidgets();
+    // A widget tap made during the tour waits until it is over.
+    _handleWidgetAction();
   }
 
   @override
@@ -2494,7 +2531,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onReminderChanged: _setReminder,
         rebuy: _rebuy,
         rebuyPaused: _rebuy.isPaused(_transactions, DateTime.now()),
-        onRebuyChanged: _saveRebuy,
+        onRebuyChanged: _updateRebuy,
       ),
     ));
     if (mounted) setState(() {});
@@ -2536,7 +2573,9 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           'coinly-backup-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.json';
       final bytes = Uint8List.fromList(utf8.encode(jsonEncode({
         'format': 'coinly_backup',
-        'version': 1,
+        // Version 2 adds goal deposits; older Coinly versions would read
+        // them as expenses, so they refuse the file instead.
+        'version': 2,
         'createdAt': now.toIso8601String(),
         'data': _dataSnapshot().toJson(),
       })));
@@ -2609,6 +2648,18 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         TransactionKind.savings => 'Накопление',
       };
 
+  /// The user's comment: the title when it is not just the category name or
+  /// the default title of the operation kind.
+  String _transactionComment(MoneyTransaction transaction) {
+    final defaultTitle = switch (transaction.kind) {
+      TransactionKind.expense => transaction.categoryName,
+      TransactionKind.income => 'Доход',
+      TransactionKind.transfer => 'Перевод',
+      TransactionKind.savings => null,
+    };
+    return transaction.title == defaultTitle ? '' : transaction.title;
+  }
+
   String _transactionDate(MoneyTransaction transaction) =>
       _dateOf(transaction).toIso8601String().split('T').first;
 
@@ -2631,7 +2682,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
             escape(_currency),
             safeText(transaction.account ?? ''),
             safeText(transaction.fromAccount ?? ''),
-            safeText(transaction.subtitle),
+            safeText(_transactionComment(transaction)),
           ].join(',')),
     ];
     return '${rows.join('\n')}\n';
@@ -2643,10 +2694,11 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         ...transactions.map((transaction) => [
               _transactionDate(transaction),
               _transactionType(transaction),
-              transaction.title,
+              if (transaction.categoryName != null) transaction.categoryName!,
+              if (_transactionComment(transaction).isNotEmpty)
+                _transactionComment(transaction),
               '${_money(transaction.amount)} $_currency',
               if (transaction.account != null) transaction.account!,
-              if (transaction.subtitle.isNotEmpty) transaction.subtitle,
             ].join(' · ')),
         '',
       ].join('\n');
@@ -2655,7 +2707,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     String escape(String value) =>
         value.replaceAll('|', '\\|').replaceAll('\n', ' ');
     final rows = transactions.map((transaction) =>
-        '| ${_transactionDate(transaction)} | ${_transactionType(transaction)} | ${escape(transaction.title)} | ${transaction.amount.toStringAsFixed(2)} $_currency | ${escape(transaction.account ?? '')} | ${escape(transaction.subtitle)} |');
+        '| ${_transactionDate(transaction)} | ${_transactionType(transaction)} | ${escape(transaction.categoryName ?? '')} | ${transaction.amount.toStringAsFixed(2)} $_currency | ${escape(transaction.account ?? '')} | ${escape(_transactionComment(transaction))} |');
     return [
       '# Операции Coinly',
       '',
@@ -2678,7 +2730,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map ||
           decoded['format'] != 'coinly_backup' ||
-          decoded['version'] != 1 ||
+          !const {1, 2}.contains(decoded['version']) ||
           decoded['data'] is! Map) {
         throw const FormatException('Invalid Coinly backup');
       }
@@ -2885,7 +2937,8 @@ class SettingsPage extends StatefulWidget {
 
   final RebuyPreferences rebuy;
   final bool rebuyPaused;
-  final Future<void> Function(RebuyPreferences value)? onRebuyChanged;
+  final Future<RebuyPreferences> Function(
+      RebuyPreferences Function(RebuyPreferences value) change)? onRebuyChanged;
 
   final bool reminderEnabled;
   final int reminderMinutes;
@@ -2932,9 +2985,11 @@ class _SettingsPageState extends State<SettingsPage> {
   late RebuyPreferences _rebuy;
   late bool _rebuyPaused;
 
-  Future<void> _changeRebuy(RebuyPreferences value) async {
-    setState(() => _rebuy = value);
-    await widget.onRebuyChanged?.call(value);
+  Future<void> _changeRebuy(
+      RebuyPreferences Function(RebuyPreferences value) change) async {
+    setState(() => _rebuy = change(_rebuy));
+    final saved = await widget.onRebuyChanged?.call(change);
+    if (saved != null && mounted) setState(() => _rebuy = saved);
   }
 
   Future<void> _changeReminder(bool enabled, int minutes) async {
@@ -3247,6 +3302,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           onTap: _selectLockDelay,
                         ),
                       ],
+                      if (_homeWidgetsSupported) ...[
                       const SizedBox(height: 28),
                       const Text('Виджеты и напоминания',
                           style: TextStyle(
@@ -3286,6 +3342,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           onTap: _selectReminderTime,
                         ),
                       ],
+                      ],
                       const SizedBox(height: 28),
                       const Text('Осознанные траты',
                           style: TextStyle(
@@ -3303,9 +3360,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         value: _rebuy.enabled && !_rebuyPaused,
                         onChanged: (value) {
                           if (value) setState(() => _rebuyPaused = false);
-                          _changeRebuy(value
-                              ? _rebuy.copyWith(enabled: true).resetUsage()
-                              : _rebuy.copyWith(enabled: false));
+                          _changeRebuy((prefs) => value
+                              ? prefs.copyWith(enabled: true).resetUsage()
+                              : prefs.copyWith(enabled: false));
                         },
                       ),
                       const SizedBox(height: 10),
@@ -3315,8 +3372,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         title: 'Подсказка при новой трате',
                         subtitle: 'Если о покупках в категории часто жалеете',
                         value: _rebuy.hintEnabled,
-                        onChanged: (value) =>
-                            _changeRebuy(_rebuy.copyWith(hintEnabled: value)),
+                        onChanged: (value) => _changeRebuy(
+                            (prefs) => prefs.copyWith(hintEnabled: value)),
                       ),
                       if (_rebuy.mutedCategories.isNotEmpty) ...[
                         const SizedBox(height: 10),
@@ -3325,8 +3382,8 @@ class _SettingsPageState extends State<SettingsPage> {
                           color: const Color(0xFFC7A7FF),
                           title: 'Спрашивать обо всех категориях',
                           subtitle: _rebuy.mutedCategories.map(_tr).join(', '),
-                          onTap: () => _changeRebuy(
-                              _rebuy.copyWith(mutedCategories: const {})),
+                          onTap: () => _changeRebuy((prefs) =>
+                              prefs.copyWith(mutedCategories: const {})),
                         ),
                       ],
                       const SizedBox(height: 28),
@@ -4877,13 +4934,12 @@ class _SavingsGoalCard extends StatelessWidget {
                     style: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 16)),
                 const Text(' из ', style: TextStyle(color: _muted)),
-                Flexible(
+                Expanded(
                   child: Text('${_money(goal.target)} $_displayCurrency',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: _muted, fontSize: 13)),
                 ),
-                const Spacer(),
                 if (onDeposit != null)
                   IconButton(
                     onPressed: onDeposit,
@@ -7361,17 +7417,20 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     if (!parsed.recognizedAnything) return;
     final english = _appLanguage == AppLanguage.english;
     final parts = <String>[];
+    final applyAmount = parsed.amount != null && !_amountTouched;
+    final applyDate = parsed.date != null && !_dateTouched;
+    final applyAccount = parsed.account != null && !_accountTouched;
     setState(() {
-      if (parsed.amount != null && !_amountTouched) {
+      if (applyAmount) {
         amount.text =
             parsed.amount!.toStringAsFixed(2).replaceAll('.', ',');
         parts.add(_money(parsed.amount!));
       }
-      if (parsed.date != null && !_dateTouched) {
+      if (applyDate) {
         date = parsed.date!;
         parts.add(_operationDateLabel(date));
       }
-      if (parsed.account != null && !_accountTouched) {
+      if (applyAccount) {
         account = widget.accounts
             .firstWhere((item) => item.name == parsed.account);
         parts.add(account.name);
@@ -7386,7 +7445,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       if (parts.isNotEmpty) {
         // Keep only the words: amounts and dates would pollute the comment
         // and future learning.
-        title.text = parsed.comment;
+        title.text = parsed.commentWithout(
+          amount: applyAmount,
+          date: applyDate,
+          account: applyAccount,
+        );
         final label = english ? 'Recognized' : 'Распознано';
         _recognized = '$label: ${parts.join(' · ')}';
       }

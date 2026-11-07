@@ -10,19 +10,44 @@ class ParsedPhrase {
     this.date,
     this.account,
     this.category,
-    this.comment = '',
+    this.tokens = const [],
+    this.roles = const [],
   });
 
   final double? amount;
   final DateTime? date;
   final String? account;
   final String? category;
-
-  /// The words left after removing the amount, date, account and currency.
-  final String comment;
+  final List<String> tokens;
+  final List<PhraseRole> roles;
 
   bool get recognizedAnything =>
       amount != null || date != null || account != null || category != null;
+
+  /// The words left after removing everything recognised.
+  String get comment => commentWithout();
+
+  /// The phrase without the parts that were applied to the form. Parts the
+  /// user had already set by hand stay in the comment untouched.
+  String commentWithout({
+    bool amount = true,
+    bool date = true,
+    bool account = true,
+  }) {
+    final kept = <String>[];
+    for (var index = 0; index < tokens.length; index++) {
+      final keep = switch (roles[index]) {
+        PhraseRole.word => true,
+        PhraseRole.amount || PhraseRole.currency => !amount,
+        PhraseRole.date => !date,
+        PhraseRole.account => !account,
+        // The second half of "1 200" follows the amount.
+        PhraseRole.joined => !amount,
+      };
+      if (keep) kept.add(tokens[index]);
+    }
+    return kept.join(' ').trim();
+  }
 }
 
 String _normalizeWord(String word) =>
@@ -120,6 +145,9 @@ Map<String, Map<String, double>> _categoryWordModel(
   return model;
 }
 
+/// Largest amount the amount field accepts (12 integer digits).
+const _maxPhraseAmount = 999999999999.99;
+
 ParsedPhrase parsePhrase(
   String text, {
   required DateTime now,
@@ -127,46 +155,64 @@ ParsedPhrase parsePhrase(
   List<FinanceCategory> categories = const [],
   Iterable<MoneyTransaction> history = const [],
 }) {
-  var source = text.trim();
+  final source = text.trim();
   if (source.isEmpty) return const ParsedPhrase();
+  final tokens = source.split(RegExp(r'\s+'));
+  final roles = List<PhraseRole>.filled(tokens.length, PhraseRole.word);
+  final normalized = tokens.map(_normalizeWord).toList();
 
   // 1. Account names, longest first, so "Карта 4821" keeps its digits.
   String? account;
   final byLength = [...accounts]
     ..sort((left, right) => right.name.length.compareTo(left.name.length));
+  outer:
   for (final item in byLength) {
-    final pattern = RegExp(
-      '(^|\\s)${RegExp.escape(item.name)}(?=\\s|\$)',
-      caseSensitive: false,
-      unicode: true,
-    );
-    if (pattern.hasMatch(source)) {
+    final words = item.name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .map(_normalizeWord)
+        .where((word) => word.isNotEmpty)
+        .toList();
+    if (words.isEmpty) continue;
+    for (var start = 0; start + words.length <= tokens.length; start++) {
+      var matches = true;
+      for (var offset = 0; offset < words.length; offset++) {
+        if (normalized[start + offset] != words[offset]) {
+          matches = false;
+          break;
+        }
+      }
+      if (!matches) continue;
       account = item.name;
-      source = source.replaceFirst(pattern, ' ').trim();
-      break;
+      for (var offset = 0; offset < words.length; offset++) {
+        roles[start + offset] = PhraseRole.account;
+      }
+      break outer;
     }
   }
 
-  final tokens = source.split(RegExp(r'\s+'));
-  final consumed = List<bool>.filled(tokens.length, false);
-
   // 2. Thousands written with a space: "1 200".
+  final values = List<String>.of(normalized);
   for (var index = 0; index + 1 < tokens.length; index++) {
-    if (RegExp(r'^\d{1,3}$').hasMatch(tokens[index]) &&
-        RegExp(r'^\d{3}([.,]\d{1,2})?$').hasMatch(tokens[index + 1])) {
-      tokens[index] = '${tokens[index]}${tokens[index + 1]}';
-      tokens[index + 1] = '';
-      consumed[index + 1] = true;
+    if (roles[index] != PhraseRole.word ||
+        roles[index + 1] != PhraseRole.word) {
+      continue;
+    }
+    if (RegExp(r'^\d{1,3}$').hasMatch(values[index]) &&
+        RegExp(r'^\d{3}([.,]\d{1,2})?$').hasMatch(values[index + 1])) {
+      values[index] = '${values[index]}${values[index + 1]}';
+      values[index + 1] = '';
+      roles[index + 1] = PhraseRole.joined;
     }
   }
 
   DateTime? date;
   final today = DateTime(now.year, now.month, now.day);
   final amountCandidates = <(int, double, bool)>[]; // index, value, decimal
-  final dateCandidates = <(int, DateTime)>[];
+  final dateCandidates = <(int, DateTime, bool)>[]; // index, date, explicit
   for (var index = 0; index < tokens.length; index++) {
-    if (consumed[index]) continue;
-    var word = _normalizeWord(tokens[index]);
+    if (roles[index] != PhraseRole.word) continue;
+    var word = values[index];
     // A currency glued to the number: "4,5р", "5$".
     final glued = RegExp(r'^(\d+(?:[.,]\d{1,2})?[кk]?)(р|руб|byn|\$|€|₽)$')
         .firstMatch(word);
@@ -174,32 +220,30 @@ ParsedPhrase parsePhrase(
     if (word.isEmpty) continue;
 
     if (_currencyWords.contains(word)) {
-      consumed[index] = true;
+      roles[index] = PhraseRole.currency;
       continue;
     }
-    switch (word) {
-      case 'сегодня' || 'today':
-        date = today;
-        consumed[index] = true;
-        continue;
-      case 'вчера' || 'yesterday':
-        date = DateTime(today.year, today.month, today.day - 1);
-        consumed[index] = true;
-        continue;
-      case 'позавчера':
-        date = DateTime(today.year, today.month, today.day - 2);
-        consumed[index] = true;
-        continue;
-    }
+    DateTime? relative = switch (word) {
+      'сегодня' || 'today' => today,
+      'вчера' ||
+      'yesterday' =>
+        DateTime(today.year, today.month, today.day - 1),
+      'позавчера' => DateTime(today.year, today.month, today.day - 2),
+      _ => null,
+    };
     final weekday = _weekdays[word];
     if (weekday != null) {
-      final back = (today.weekday - weekday) % 7;
-      date = DateTime(today.year, today.month, today.day - back);
-      consumed[index] = true;
+      relative = DateTime(
+          today.year, today.month, today.day - (today.weekday - weekday) % 7);
       if (index > 0 &&
-          const {'в', 'во', 'on'}.contains(_normalizeWord(tokens[index - 1]))) {
-        consumed[index - 1] = true;
+          roles[index - 1] == PhraseRole.word &&
+          const {'в', 'во', 'on'}.contains(values[index - 1])) {
+        roles[index - 1] = PhraseRole.date;
       }
+    }
+    if (relative != null) {
+      date = relative;
+      roles[index] = PhraseRole.date;
       continue;
     }
     final dateMatch = _datePattern.firstMatch(word);
@@ -217,7 +261,14 @@ ParsedPhrase parsePhrase(
           year -= 1;
           candidate = DateTime(year, month, day);
         }
-        if (candidate.month == month) dateCandidates.add((index, candidate));
+        if (candidate.month == month) {
+          // "4.5" reads as money; "12.10" or "05.11" (two-digit month) can be
+          // a date, and "12.10.2026" always is.
+          final twoDigitMonth = dateMatch.group(2)!.length == 2;
+          if (yearText != null || twoDigitMonth) {
+            dateCandidates.add((index, candidate, yearText != null));
+          }
+        }
       }
     }
     final amountMatch = _amountPattern.firstMatch(word);
@@ -225,18 +276,20 @@ ParsedPhrase parsePhrase(
       var value = double.parse(
           '${amountMatch.group(1)}.${amountMatch.group(2) ?? '0'}');
       if (amountMatch.group(3) != null) value *= 1000;
-      amountCandidates.add((index, value, amountMatch.group(2) != null));
+      if (value > 0 && value <= _maxPhraseAmount) {
+        amountCandidates.add((index, value, amountMatch.group(2) != null));
+      }
     }
   }
 
   // 3. "12.10" is a date only when another number can be the amount.
   final dateIndexes = <int>{};
-  for (final (index, candidate) in dateCandidates) {
-    final otherAmounts = amountCandidates.where((item) => item.$1 != index);
-    if (otherAmounts.isNotEmpty || yearPresent(tokens[index])) {
+  for (final (index, candidate, explicit) in dateCandidates) {
+    final hasOtherAmount = amountCandidates.any((item) => item.$1 != index);
+    if (explicit || hasOtherAmount) {
       date ??= candidate;
       dateIndexes.add(index);
-      consumed[index] = true;
+      roles[index] = PhraseRole.date;
     }
   }
   final amounts =
@@ -247,17 +300,15 @@ ParsedPhrase parsePhrase(
     // "2 кофе 9" → 9, and "4 5" is never read as 4.5.
     final chosen =
         amounts.lastWhere((item) => item.$3, orElse: () => amounts.last);
-    if (chosen.$2 > 0) {
-      amount = chosen.$2;
-      consumed[chosen.$1] = true;
-    }
+    amount = chosen.$2;
+    roles[chosen.$1] = PhraseRole.amount;
   }
 
   // 4. A single word that starts an account name: "карта", "нал".
   if (account == null) {
     for (var index = 0; index < tokens.length; index++) {
-      if (consumed[index]) continue;
-      final word = _normalizeWord(tokens[index]);
+      if (roles[index] != PhraseRole.word) continue;
+      final word = values[index];
       if (word.length < 3 ||
           !RegExp(r'^\p{L}+$', unicode: true).hasMatch(word)) {
         continue;
@@ -269,25 +320,22 @@ ParsedPhrase parsePhrase(
           .any((part) => part.length >= 3 && part.startsWith(word)));
       if (matches.length == 1) {
         account = matches.single.name;
-        consumed[index] = true;
+        roles[index] = PhraseRole.account;
         break;
       }
     }
   }
 
-  final commentWords = [
-    for (var index = 0; index < tokens.length; index++)
-      if (!consumed[index] && tokens[index].isNotEmpty) tokens[index],
-  ];
-  final comment = commentWords.join(' ').trim();
-
   // 5. Category from the remaining words.
   String? category;
-  if (categories.isNotEmpty && comment.isNotEmpty) {
+  final words = [
+    for (var index = 0; index < tokens.length; index++)
+      if (roles[index] == PhraseRole.word) values[index],
+  ];
+  if (categories.isNotEmpty && words.isNotEmpty) {
     final model = _categoryWordModel(categories, history);
     final scores = <String, double>{};
-    for (final raw in commentWords) {
-      final word = _normalizeWord(raw);
+    for (final word in words) {
       if (word.length < 2) continue;
       final counts = model[_stem(word)];
       if (counts == null) continue;
@@ -308,9 +356,13 @@ ParsedPhrase parsePhrase(
     date: date,
     account: account,
     category: category,
-    comment: comment,
+    tokens: tokens,
+    roles: roles,
   );
 }
+
+/// What each word of a phrase was recognised as.
+enum PhraseRole { word, amount, date, account, currency, joined }
 
 /// "12.10.2026" carries a year, so it can only be a date.
 bool yearPresent(String token) =>
