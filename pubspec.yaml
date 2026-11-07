@@ -1,7 +1,7 @@
 name: coinly
 description: Локальный прототип домашнего бюджета Coinly.
 publish_to: "none"
-version: 1.0.5+9
+version: 1.1.0+10
 
 environment:
   sdk: ">=3.2.0 <4.0.0"
@@ -16,6 +16,9 @@ dependencies:
   local_auth_android: ^2.0.9
   shared_preferences: ^2.5.5
   share_plus: ^13.3.0
+  # 22+ needs Android compileSdk 37, which AGP 9.1 does not support yet.
+  flutter_local_notifications: ^21.0.0
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:
@@ -35,6 +38,7 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: assets/images/coinly_logo.jpg
+  # Full-size source; the bundled assets/images copy is downscaled to 384 px.
+  image_path: design/coinly_logo_1024.jpg
   min_sdk_android: 24
   remove_alpha_ios: true

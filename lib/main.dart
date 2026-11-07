@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:math' as math;
 
@@ -10,11 +11,30 @@ import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter/rendering.dart'
     show debugPaintBaselinesEnabled, debugPaintTextLayoutBoxes;
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart'
+    show
+        AndroidFlutterLocalNotificationsPlugin,
+        AndroidInitializationSettings,
+        AndroidNotificationDetails,
+        AndroidScheduleMode,
+        FlutterLocalNotificationsPlugin,
+        Importance,
+        InitializationSettings,
+        NotificationDetails,
+        Priority;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:timezone/timezone.dart' as tz;
+
+part 'src/category_details.dart';
+part 'src/goal_deposit.dart';
+part 'src/home_widgets.dart';
+part 'src/insights.dart';
+part 'src/reminders.dart';
+part 'src/transactions_page.dart';
 
 // cspell:ignore nifranchin
 
@@ -62,6 +82,7 @@ Future<void> main() async {
     initialLanguage: language,
     initialLockDelay: lockDelay,
   ));
+  unawaited(listenForHomeWidgetActions());
 }
 
 /// Keeps Flutter Inspector's text guides out of the guided-tour UI in debug.
@@ -485,6 +506,51 @@ const _englishStrings = <String, String>{
   'окт': 'Oct',
   'ноя': 'Nov',
   'дек': 'Dec',
+  'Категория с таким названием уже есть':
+      'A category with this name already exists',
+  'Накопление': 'Savings',
+  'Неделя': 'Week',
+  'Месяц': 'Month',
+  'Квартал': 'Quarter',
+  'Год': 'Year',
+  'Потрачено': 'Spent',
+  'Операций': 'Transactions',
+  'Средний чек': 'Average purchase',
+  'Доля от всех расходов': 'Share of all expenses',
+  'Нет операций за этот период': 'No transactions in this period',
+  'Выберите месяц': 'Choose a month',
+  'Поиск': 'Search',
+  'Фильтры': 'Filters',
+  'Название, категория, счёт или сумма':
+      'Name, category, account, or amount',
+  'Очистить': 'Clear',
+  'Сбросить фильтры': 'Reset filters',
+  'Переводы': 'Transfers',
+  'Ничего не найдено': 'Nothing found',
+  'Период': 'Period',
+  'Выбранный месяц': 'Selected month',
+  'Всё время': 'All time',
+  'Сумма': 'Amount',
+  'от': 'from',
+  'до': 'to',
+  'Сбросить': 'Reset',
+  'Применить': 'Apply',
+  'Отложить в цель': 'Save for goal',
+  'Отложить': 'Save',
+  'Введите сумму больше нуля': 'Enter an amount greater than zero',
+  'Списать со счёта': 'Take from account',
+  'Сумма уменьшит остаток счёта и прибавится к накопленному. В расходы она не попадёт.':
+      'The amount reduces the account balance and adds to the saved amount. It is not counted as an expense.',
+  'Отменить пополнение цели?': 'Cancel the goal deposit?',
+  'Отменить пополнение': 'Cancel deposit',
+  'Виджеты и напоминания': 'Widgets and reminders',
+  'Скрывать суммы на виджетах': 'Hide amounts on widgets',
+  'Виджеты видны без PIN-кода': 'Widgets are visible without the PIN',
+  'Напоминание вечером': 'Evening reminder',
+  'Если за день нет ни одной операции': 'If there are no transactions that day',
+  'Время напоминания': 'Reminder time',
+  'Разрешите уведомления для Coinly в настройках телефона':
+      'Allow notifications for Coinly in the phone settings',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -693,6 +759,14 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
   late Duration _lockDelay;
   DateTime? _backgroundedAt;
   var _startInterfaceTour = false;
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Locks the app. Sheets and pages opened above the home screen are closed
+  /// first, otherwise they would stay visible on top of the PIN screen.
+  void _lock() {
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    setState(() => _unlocked = false);
+  }
 
   @override
   void initState() {
@@ -735,12 +809,12 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
       if (leftAt != null &&
           DateTime.now().difference(leftAt) >= _lockDelay &&
           mounted) {
-        setState(() => _unlocked = false);
+        _lock();
       }
       return;
     }
     if (state == AppLifecycleState.detached && mounted) {
-      setState(() => _unlocked = false);
+      _lock();
     }
   }
 
@@ -852,6 +926,7 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final base = _dark ? ThemeData.dark() : ThemeData.light();
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Coinly',
       debugShowCheckedModeBanner: false,
       theme: base.copyWith(
@@ -1548,12 +1623,110 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     if (_tourActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _activateTourStep(0));
     }
+    _pendingWidgetAction.addListener(_handleWidgetAction);
+    // A widget tap arrives before the app is resumed; handle it after the
+    // resume and its PIN check have been applied.
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => WidgetsBinding.instance
+          .addPostFrameCallback((_) => _handleWidgetAction()),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handleWidgetAction());
+    _loadWidgetPreference();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoinlyHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.hasPin != widget.hasPin ||
+        oldWidget.language != widget.language) {
+      _syncWidgets();
+    }
   }
 
   @override
   void dispose() {
+    _pendingWidgetAction.removeListener(_handleWidgetAction);
+    _lifecycleListener.dispose();
     _dashboardScrollController.dispose();
     super.dispose();
+  }
+
+  late final AppLifecycleListener _lifecycleListener;
+  bool? _widgetHidePreference;
+
+  /// Amounts on the home screen are hidden by default when a PIN is set.
+  bool get _widgetAmountsHidden => _widgetHidePreference ?? widget.hasPin;
+
+  Future<void> _loadWidgetPreference() async {
+    final preference = await widget.storage.widgetAmountsHidden();
+    final (reminderEnabled, reminderMinutes) =
+        await widget.storage.reminderSettings();
+    if (!mounted) return;
+    setState(() {
+      _widgetHidePreference = preference;
+      _reminderEnabled = reminderEnabled;
+      _reminderMinutes = reminderMinutes;
+    });
+    _syncWidgets();
+  }
+
+  var _reminderEnabled = false;
+  var _reminderMinutes = _defaultReminderMinutes;
+  /// Returns false when the notification permission was refused.
+  Future<bool> _setReminder(bool enabled, int minutes) async {
+    if (enabled && !await DailyReminder.requestPermission()) return false;
+    if (!mounted) return false;
+    setState(() {
+      _reminderEnabled = enabled;
+      _reminderMinutes = minutes;
+    });
+    await widget.storage.saveReminderSettings(enabled, minutes);
+    _rescheduleReminder();
+    return true;
+  }
+
+  void _rescheduleReminder() {
+    if (_tourActive) return;
+    unawaited(DailyReminder.reschedule(
+      enabled: _reminderEnabled,
+      minutes: _reminderMinutes,
+      transactions: List.of(_transactions),
+    ));
+  }
+
+  Future<void> _setWidgetAmountsHidden(bool hidden) async {
+    setState(() => _widgetHidePreference = hidden);
+    await widget.storage.setWidgetAmountsHidden(hidden);
+    _syncWidgets();
+  }
+
+  void _syncWidgets() {
+    // The guided tour runs on sample data that must not reach the widgets.
+    if (_tourActive) return;
+    if (_reminderEnabled) _rescheduleReminder();
+    unawaited(syncHomeWidgets(homeWidgetSnapshot(
+      transactions: _transactions,
+      categories: _categories,
+      balance: _balance,
+      currency: _currency,
+      hideAmounts: _widgetAmountsHidden,
+    )));
+  }
+
+  void _handleWidgetAction() {
+    final action = _pendingWidgetAction.value;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (action == null ||
+        !mounted ||
+        _tourActive ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      return;
+    }
+    _pendingWidgetAction.value = null;
+    // Close anything open on top of the home screen first.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (_tab != 0) setState(() => _tab = 0);
+    _addTransaction(action);
   }
 
   bool _addMissingBaseCategories(List<FinanceCategory> categories) {
@@ -1572,6 +1745,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   Future<void> _persist() async {
     _syncBalance();
+    _syncWidgets();
     final dataSnapshot = _dataSnapshot().toJson();
     final cardsSnapshot = _cards.map((card) => card.toJson()).toList();
     await _enqueueStorageWrite(() async {
@@ -1670,6 +1844,10 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   }
 
   Future<void> _editTransaction(MoneyTransaction transaction) async {
+    if (transaction.kind == TransactionKind.savings) {
+      await _cancelGoalDeposit(transaction);
+      return;
+    }
     final result = await showModalBottomSheet<TransactionEditorResult>(
       context: context,
       isScrollControlled: true,
@@ -1849,18 +2027,19 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           : accountName == null
               ? transaction.subtitle
               : '$accountName · ${_operationDateLabel(_dateOf(transaction))}';
-      _transactions[index] = MoneyTransaction(
-        transaction.title,
-        subtitle,
-        transaction.amount,
-        transaction.icon,
-        transaction.color,
-        kind: transaction.kind,
+      _transactions[index] = transaction.copyWith(
+        subtitle: subtitle,
         account: accountName,
         fromAccount: sourceName,
-        date: transaction.date,
       );
     }
+  }
+
+  void _renameCategoryReferences(String previousName, String updatedName) {
+    final renamed =
+        renameCategoryInTransactions(_transactions, previousName, updatedName);
+    // Update in place: open pages keep a reference to this list.
+    setState(() => _transactions.setAll(0, renamed));
   }
 
   Future<void> _addCard() async {
@@ -1956,10 +2135,82 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     );
     if (updated == null) return;
     setState(() {
+      final renamed =
+          renameGoalInTransactions(_transactions, goal.name, updated.name);
+      _transactions.setAll(0, renamed);
       goal.name = updated.name;
       goal.target = updated.target;
       goal.saved = updated.saved;
       goal.color = updated.color;
+    });
+    await _persist();
+  }
+
+  Future<void> _depositToGoal(SavingsGoal goal) async {
+    if (_accounts.isEmpty) {
+      await _showCreateFirstAccountPrompt();
+      return;
+    }
+    final deposit = await showModalBottomSheet<GoalDeposit>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => GoalDepositSheet(
+        goal: goal,
+        accounts: _accounts,
+        dark: widget.dark,
+      ),
+    );
+    if (deposit == null || !mounted) return;
+    final transaction = goalDepositTransaction(goal, deposit, DateTime.now());
+    setState(() {
+      _transactions.insert(0, transaction);
+      _applyTransaction(transaction);
+      goal.saved += deposit.amount;
+    });
+    await _persist();
+    if (mounted) {
+      _showNotice(
+        context,
+        _appLanguage == AppLanguage.english
+            ? 'Saved for “${goal.name}”'
+            : 'Отложено в цель «${goal.name}»',
+      );
+    }
+  }
+
+  /// Deposits into savings goals are not edited in the operation form:
+  /// they can only be cancelled, returning the money to the account.
+  Future<void> _cancelGoalDeposit(MoneyTransaction transaction) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Отменить пополнение цели?'),
+        content: Text(_appLanguage == AppLanguage.english
+            ? 'The amount returns to “${transaction.account ?? ''}” and is removed from the goal “${transaction.goal ?? ''}”.'
+            : 'Сумма вернётся на счёт «${transaction.account ?? ''}» и уменьшит накопленное в цели «${transaction.goal ?? ''}».'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: _coral),
+            child: const Text('Отменить пополнение'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _applyTransaction(transaction, reverse: true);
+      _transactions.remove(transaction);
+      for (final goal in _goals) {
+        if (goal.name == transaction.goal) {
+          goal.saved = math.max(0, goal.saved - transaction.amount.abs());
+          break;
+        }
+      }
     });
     await _persist();
   }
@@ -2068,6 +2319,9 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           widget.storage.clearFinancialData(empty),
           widget.storage.completeInterfaceTour(),
         ]));
+    _syncWidgets();
+    // A widget tap made during the tour waits until it is over.
+    _handleWidgetAction();
   }
 
   @override
@@ -2082,6 +2336,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onAdd: _addTransaction,
         onAddGoal: _addGoal,
         onEditGoal: _editGoal,
+        onDepositGoal: _depositToGoal,
         onShowAll: () => _changeTab(1),
         onShowAccounts: () => _changeTab(2),
         onSettings: _openSettings,
@@ -2090,6 +2345,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         transactions: _transactions,
         onAdd: _addTransaction,
         onEdit: _editTransaction,
+        categories: _categories,
+        accounts: _accounts,
       ),
       AccountsPage(
           accounts: _accounts,
@@ -2100,8 +2357,19 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           onEditCard: _editCard,
           onDeleteCard: _deleteCard,
           onCopyCardNumber: _copyCardNumber),
-      CategoriesPage(categories: _categories, onChanged: _persist),
-      AnalyticsPage(transactions: _transactions, balance: _balance),
+      CategoriesPage(
+        categories: _categories,
+        onChanged: _persist,
+        onRenamed: _renameCategoryReferences,
+        transactions: _transactions,
+        onEditTransaction: _editTransaction,
+      ),
+      AnalyticsPage(
+        transactions: _transactions,
+        balance: _balance,
+        categories: _categories,
+        onEditTransaction: _editTransaction,
+      ),
     ];
     return Stack(children: [
       Scaffold(
@@ -2166,6 +2434,11 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         language: widget.language,
         onLanguageChanged: widget.onLanguageChanged,
         onClearData: _clearData,
+        widgetAmountsHidden: _widgetAmountsHidden,
+        onWidgetAmountsHiddenChanged: _setWidgetAmountsHidden,
+        reminderEnabled: _reminderEnabled,
+        reminderMinutes: _reminderMinutes,
+        onReminderChanged: _setReminder,
       ),
     ));
     if (mounted) setState(() {});
@@ -2207,7 +2480,9 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           'coinly-backup-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.json';
       final bytes = Uint8List.fromList(utf8.encode(jsonEncode({
         'format': 'coinly_backup',
-        'version': 1,
+        // Version 2 adds goal deposits; older Coinly versions would read
+        // them as expenses, so they refuse the file instead.
+        'version': 2,
         'createdAt': now.toIso8601String(),
         'data': _dataSnapshot().toJson(),
       })));
@@ -2277,7 +2552,20 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         TransactionKind.income => 'Доход',
         TransactionKind.expense => 'Расход',
         TransactionKind.transfer => 'Перевод',
+        TransactionKind.savings => 'Накопление',
       };
+
+  /// The user's comment: the title when it is not just the category name or
+  /// the default title of the operation kind.
+  String _transactionComment(MoneyTransaction transaction) {
+    final defaultTitle = switch (transaction.kind) {
+      TransactionKind.expense => transaction.categoryName,
+      TransactionKind.income => 'Доход',
+      TransactionKind.transfer => 'Перевод',
+      TransactionKind.savings => null,
+    };
+    return transaction.title == defaultTitle ? '' : transaction.title;
+  }
 
   String _transactionDate(MoneyTransaction transaction) =>
       _dateOf(transaction).toIso8601String().split('T').first;
@@ -2296,12 +2584,12 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       ...transactions.map((transaction) => [
             escape(_transactionDate(transaction)),
             escape(_transactionType(transaction)),
-            safeText(transaction.title),
+            safeText(transaction.categoryName ?? transaction.title),
             escape(transaction.amount.toStringAsFixed(2)),
             escape(_currency),
             safeText(transaction.account ?? ''),
             safeText(transaction.fromAccount ?? ''),
-            safeText(transaction.subtitle),
+            safeText(_transactionComment(transaction)),
           ].join(',')),
     ];
     return '${rows.join('\n')}\n';
@@ -2313,10 +2601,11 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         ...transactions.map((transaction) => [
               _transactionDate(transaction),
               _transactionType(transaction),
-              transaction.title,
+              if (transaction.categoryName != null) transaction.categoryName!,
+              if (_transactionComment(transaction).isNotEmpty)
+                _transactionComment(transaction),
               '${_money(transaction.amount)} $_currency',
               if (transaction.account != null) transaction.account!,
-              if (transaction.subtitle.isNotEmpty) transaction.subtitle,
             ].join(' · ')),
         '',
       ].join('\n');
@@ -2325,7 +2614,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     String escape(String value) =>
         value.replaceAll('|', '\\|').replaceAll('\n', ' ');
     final rows = transactions.map((transaction) =>
-        '| ${_transactionDate(transaction)} | ${_transactionType(transaction)} | ${escape(transaction.title)} | ${transaction.amount.toStringAsFixed(2)} $_currency | ${escape(transaction.account ?? '')} | ${escape(transaction.subtitle)} |');
+        '| ${_transactionDate(transaction)} | ${_transactionType(transaction)} | ${escape(transaction.categoryName ?? '')} | ${transaction.amount.toStringAsFixed(2)} $_currency | ${escape(transaction.account ?? '')} | ${escape(_transactionComment(transaction))} |');
     return [
       '# Операции Coinly',
       '',
@@ -2348,7 +2637,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map ||
           decoded['format'] != 'coinly_backup' ||
-          decoded['version'] != 1 ||
+          !const {1, 2}.contains(decoded['version']) ||
           decoded['data'] is! Map) {
         throw const FormatException('Invalid Coinly backup');
       }
@@ -2517,6 +2806,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       _cards = [];
     });
     await _enqueueStorageWrite(() => widget.storage.clearFinancialData(empty));
+    _syncWidgets();
     if (mounted) _showNotice(context, 'Данные приложения очищены');
   }
 }
@@ -2542,8 +2832,20 @@ class SettingsPage extends StatefulWidget {
     required this.language,
     required this.onLanguageChanged,
     required this.onClearData,
+    this.widgetAmountsHidden = false,
+    this.onWidgetAmountsHiddenChanged,
+    this.reminderEnabled = false,
+    this.reminderMinutes = _defaultReminderMinutes,
+    this.onReminderChanged,
   });
 
+  final bool reminderEnabled;
+  final int reminderMinutes;
+
+  /// Returns false when notifications are not allowed.
+  final Future<bool> Function(bool enabled, int minutes)? onReminderChanged;
+  final bool widgetAmountsHidden;
+  final Future<void> Function(bool hidden)? onWidgetAmountsHiddenChanged;
   final bool hasPin;
   final bool biometricsEnabled;
   final Future<void> Function(String pin) onSetPin;
@@ -2576,10 +2878,43 @@ class _SettingsPageState extends State<SettingsPage> {
   late String _currency;
   late AppLanguage _language;
   late Duration _lockDelay;
+  late bool _widgetAmountsHidden;
+  late bool _reminderEnabled;
+  late int _reminderMinutes;
+
+  Future<void> _changeReminder(bool enabled, int minutes) async {
+    final applied = await widget.onReminderChanged?.call(enabled, minutes);
+    if (!mounted) return;
+    if (applied == true) {
+      setState(() {
+        _reminderEnabled = enabled;
+        _reminderMinutes = minutes;
+      });
+    } else if (enabled) {
+      _showNotice(context, 'Разрешите уведомления для Coinly в настройках телефона');
+    }
+  }
+
+  Future<void> _selectReminderTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+          hour: _reminderMinutes ~/ 60, minute: _reminderMinutes % 60),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (selected == null) return;
+    await _changeReminder(true, selected.hour * 60 + selected.minute);
+  }
 
   @override
   void initState() {
     super.initState();
+    _widgetAmountsHidden = widget.widgetAmountsHidden;
+    _reminderEnabled = widget.reminderEnabled;
+    _reminderMinutes = widget.reminderMinutes;
     _hasPin = widget.hasPin;
     _biometricsEnabled = widget.biometricsEnabled;
     _currency = widget.currency;
@@ -2855,6 +3190,47 @@ class _SettingsPageState extends State<SettingsPage> {
                           onTap: _selectLockDelay,
                         ),
                       ],
+                      if (_homeWidgetsSupported) ...[
+                      const SizedBox(height: 28),
+                      const Text('Виджеты и напоминания',
+                          style: TextStyle(
+                              color: _muted,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 10),
+                      _SettingsSwitchRow(
+                        icon: Icons.widgets_outlined,
+                        color: _mint,
+                        title: 'Скрывать суммы на виджетах',
+                        subtitle: 'Виджеты видны без PIN-кода',
+                        value: _widgetAmountsHidden,
+                        onChanged: (value) async {
+                          setState(() => _widgetAmountsHidden = value);
+                          await widget.onWidgetAmountsHiddenChanged
+                              ?.call(value);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      _SettingsSwitchRow(
+                        icon: Icons.notifications_none_rounded,
+                        color: _amber,
+                        title: 'Напоминание вечером',
+                        subtitle: 'Если за день нет ни одной операции',
+                        value: _reminderEnabled,
+                        onChanged: (value) =>
+                            _changeReminder(value, _reminderMinutes),
+                      ),
+                      if (_reminderEnabled) ...[
+                        const SizedBox(height: 10),
+                        _SettingsRow(
+                          icon: Icons.schedule_rounded,
+                          color: _amber,
+                          title: 'Время напоминания',
+                          subtitle: reminderTimeLabel(_reminderMinutes),
+                          onTap: _selectReminderTime,
+                        ),
+                      ],
+                      ],
                       const SizedBox(height: 28),
                       const Text('Данные',
                           style: TextStyle(
@@ -2934,6 +3310,58 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
+      );
+}
+
+/// A settings card with a switch, styled like the biometrics row.
+class _SettingsSwitchRow extends StatelessWidget {
+  const _SettingsSwitchRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(subtitle,
+                    style: const TextStyle(color: _muted, fontSize: 12)),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            value: value,
+            activeThumbColor: color,
+            onChanged: onChanged,
+          ),
+        ]),
       );
 }
 
@@ -3794,6 +4222,7 @@ class DashboardPage extends StatelessWidget {
     required this.onShowAll,
     required this.onShowAccounts,
     required this.onSettings,
+    this.onDepositGoal,
   });
   final double balance;
   final List<MoneyTransaction> transactions;
@@ -3803,6 +4232,7 @@ class DashboardPage extends StatelessWidget {
   final ValueChanged<TransactionKind> onAdd;
   final VoidCallback onAddGoal;
   final ValueChanged<SavingsGoal> onEditGoal;
+  final ValueChanged<SavingsGoal>? onDepositGoal;
   final VoidCallback onShowAll;
   final VoidCallback onShowAccounts;
   final VoidCallback onSettings;
@@ -3832,6 +4262,7 @@ class DashboardPage extends StatelessWidget {
             onShowAccounts: onShowAccounts,
             onAddGoal: onAddGoal,
             onEditGoal: onEditGoal,
+            onDepositGoal: onDepositGoal,
           ),
           const SizedBox(height: 16),
           _SectionTitle(title: 'Счета', action: ''),
@@ -4107,6 +4538,7 @@ class BalanceGoalsCarousel extends StatefulWidget {
     required this.onShowAccounts,
     required this.onAddGoal,
     required this.onEditGoal,
+    this.onDepositGoal,
   });
 
   final double balance;
@@ -4115,6 +4547,7 @@ class BalanceGoalsCarousel extends StatefulWidget {
   final VoidCallback onShowAccounts;
   final VoidCallback onAddGoal;
   final ValueChanged<SavingsGoal> onEditGoal;
+  final ValueChanged<SavingsGoal>? onDepositGoal;
 
   @override
   State<BalanceGoalsCarousel> createState() => _BalanceGoalsCarouselState();
@@ -4160,6 +4593,9 @@ class _BalanceGoalsCarouselState extends State<BalanceGoalsCarousel> {
                   goal: goal,
                   onTap: () => widget.onEditGoal(goal),
                   onAddGoal: widget.onAddGoal,
+                  onDeposit: widget.onDepositGoal == null
+                      ? null
+                      : () => widget.onDepositGoal!(goal),
                 );
               },
             ),
@@ -4245,11 +4681,13 @@ class _SavingsGoalCard extends StatelessWidget {
     required this.goal,
     required this.onTap,
     required this.onAddGoal,
+    this.onDeposit,
   });
 
   final SavingsGoal goal;
   final VoidCallback onTap;
   final VoidCallback onAddGoal;
+  final VoidCallback? onDeposit;
 
   @override
   Widget build(BuildContext context) {
@@ -4321,9 +4759,24 @@ class _SavingsGoalCard extends StatelessWidget {
                     style: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 16)),
                 const Text(' из ', style: TextStyle(color: _muted)),
-                Text('${_money(goal.target)} $_displayCurrency',
-                    style: const TextStyle(color: _muted, fontSize: 13)),
-                const Spacer(),
+                Expanded(
+                  child: Text('${_money(goal.target)} $_displayCurrency',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _muted, fontSize: 13)),
+                ),
+                if (onDeposit != null)
+                  IconButton(
+                    onPressed: onDeposit,
+                    tooltip: _tr('Отложить в цель'),
+                    icon: const Icon(Icons.savings_outlined, size: 19),
+                    color: _amber,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(34, 22),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
                 const Icon(Icons.edit_outlined, size: 17, color: _muted),
               ]),
             ],
@@ -4823,139 +5276,6 @@ class PlannedCard extends StatelessWidget {
       );
 }
 
-class TransactionsPage extends StatefulWidget {
-  const TransactionsPage({
-    super.key,
-    required this.transactions,
-    required this.onAdd,
-    required this.onEdit,
-  });
-  final List<MoneyTransaction> transactions;
-  final ValueChanged<TransactionKind> onAdd;
-  final ValueChanged<MoneyTransaction> onEdit;
-  @override
-  State<TransactionsPage> createState() => _TransactionsPageState();
-}
-
-class _TransactionsPageState extends State<TransactionsPage> {
-  DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  TransactionKind? selectedType;
-
-  @override
-  Widget build(BuildContext context) {
-    final monthTransactions = widget.transactions
-        .where((item) => _sameMonth(_dateOf(item), selectedMonth))
-        .toList();
-    final income = monthTransactions
-        .where(
-            (item) => item.kind != TransactionKind.transfer && item.amount > 0)
-        .fold<double>(0, (sum, item) => sum + item.amount);
-    final expense = monthTransactions
-        .where(
-            (item) => item.kind != TransactionKind.transfer && item.amount < 0)
-        .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final visibleTransactions = monthTransactions
-        .where((item) => selectedType == null || item.kind == selectedType)
-        .toList();
-    final currentMonth = DateTime(DateTime.now().year, DateTime.now().month);
-    final canGoNext = selectedMonth.isBefore(currentMonth);
-    return PageFrame(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Операции',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(children: [
-            IconButton(
-                onPressed: () => setState(() => selectedMonth =
-                    DateTime(selectedMonth.year, selectedMonth.month - 1)),
-                icon: const Icon(Icons.chevron_left_rounded)),
-            Expanded(
-                child: Text(_monthTitle(selectedMonth),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w800))),
-            IconButton(
-                onPressed: canGoNext
-                    ? () => setState(() => selectedMonth =
-                        DateTime(selectedMonth.year, selectedMonth.month + 1))
-                    : null,
-                icon: const Icon(Icons.chevron_right_rounded)),
-          ]),
-          const SizedBox(height: 16),
-          Text(
-            'Итоги за ${_monthTitle(selectedMonth)}',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _Card(
-            child: Row(
-              children: [
-                Expanded(
-                  child: _Total(
-                    text: 'Доходы',
-                    amount: '+ ${_money(income)}',
-                    color: _mint,
-                  ),
-                ),
-                SizedBox(
-                  width: 1,
-                  height: 38,
-                  child: ColoredBox(color: Color(0xFF343B48)),
-                ),
-                Expanded(
-                  child: _Total(
-                    text: 'Расходы',
-                    amount: '− ${_money(expense)}',
-                    color: _coral,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          PillSelector<TransactionKind?>(
-            value: selectedType,
-            onChanged: (value) => setState(() => selectedType = value),
-            options: const [
-              SelectorOption<TransactionKind?>(null, 'Все'),
-              SelectorOption<TransactionKind?>(
-                  TransactionKind.expense, 'Расходы'),
-              SelectorOption<TransactionKind?>(
-                  TransactionKind.income, 'Доходы'),
-            ],
-          ),
-          const SizedBox(height: 26),
-          const Text(
-            'История операций',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 5),
-          ...visibleTransactions.map((item) =>
-              TransactionTile(item: item, onTap: () => widget.onEdit(item))),
-        ],
-      ),
-    );
-  }
-}
-
 class _Total extends StatelessWidget {
   const _Total({required this.text, required this.amount, required this.color});
   final String text, amount;
@@ -5441,9 +5761,17 @@ class CategoriesPage extends StatefulWidget {
     super.key,
     required this.categories,
     required this.onChanged,
+    required this.onRenamed,
+    this.transactions = const [],
+    this.onEditTransaction,
   });
   final List<FinanceCategory> categories;
   final VoidCallback onChanged;
+  final List<MoneyTransaction> transactions;
+  final Future<void> Function(MoneyTransaction transaction)? onEditTransaction;
+
+  /// Called before [onChanged] so operations follow the renamed category.
+  final void Function(String previousName, String updatedName) onRenamed;
   @override
   State<CategoriesPage> createState() => _CategoriesPageState();
 }
@@ -5471,7 +5799,14 @@ class _CategoriesPageState extends State<CategoriesPage> {
                     child: const Text('Сохранить'))
               ],
             ));
-    if (name == null || name.isEmpty) return;
+    if (name == null || name.isEmpty || name == category?.name) return;
+    final duplicate = widget.categories.any((item) =>
+        item != category && item.name.toLowerCase() == name.toLowerCase());
+    if (duplicate) {
+      if (mounted) _showNotice(context, 'Категория с таким названием уже есть');
+      return;
+    }
+    final previousName = category?.name;
     setState(() {
       if (category == null) {
         widget.categories
@@ -5480,11 +5815,35 @@ class _CategoriesPageState extends State<CategoriesPage> {
         category.name = name;
       }
     });
+    if (previousName != null) widget.onRenamed(previousName, name);
     widget.onChanged();
   }
 
+  Future<void> _open(FinanceCategory category, DateRange range) async {
+    await _openCategoryDetails(
+      context,
+      name: category.name,
+      icon: category.icon,
+      color: category.color,
+      transactions: widget.transactions,
+      period: AnalyticsPeriod.month,
+      range: range,
+      onEditTransaction: widget.onEditTransaction,
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
-  Widget build(BuildContext context) => PageFrame(
+  Widget build(BuildContext context) {
+    final range = analyticsRange(AnalyticsPeriod.month, DateTime.now());
+    final totals = {
+      for (final item in expenseCategoryTotals(
+          widget.transactions.where((item) => range.contains(_dateOf(item)))))
+        item.name: item,
+    };
+    final monthTotal =
+        totals.values.fold<double>(0, (sum, item) => sum + item.amount);
+    return PageFrame(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Категории',
               style: Theme.of(context)
@@ -5492,10 +5851,18 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   .headlineMedium
                   ?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 5),
-          const Text('Расходы', style: TextStyle(color: _muted)),
+          Text(
+              '${_tr('Расходы')} · ${_monthTitle(range.start)}: '
+              '${_money(monthTotal)} $_displayCurrency',
+              style: const TextStyle(color: _muted)),
           const SizedBox(height: 18),
-          ...widget.categories.expand((category) => [
-                _Card(
+          ...widget.categories.expand((category) {
+            final spent = totals[category.name];
+            return [
+                InkWell(
+                  onTap: () => _open(category, range),
+                  borderRadius: BorderRadius.circular(20),
+                  child: _Card(
                     child: Row(children: [
                   Container(
                       width: 42,
@@ -5506,8 +5873,23 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       child: Icon(category.icon, color: category.color)),
                   const SizedBox(width: 12),
                   Expanded(
-                      child: Text(category.name,
-                          style: const TextStyle(fontWeight: FontWeight.w800))),
+                      child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(category.name,
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 3),
+                      Text(
+                        spent == null
+                            ? (_appLanguage == AppLanguage.english
+                                ? 'No expenses this month'
+                                : 'В этом месяце трат нет')
+                            : '${_money(spent.amount)} $_displayCurrency · '
+                                '${_operationsCountLabel(spent.count)}',
+                        style: const TextStyle(color: _muted, fontSize: 12),
+                      ),
+                    ],
+                  )),
                   IconButton(
                       onPressed: () => _edit(category),
                       icon: const Icon(Icons.edit_outlined, size: 20)),
@@ -5522,8 +5904,10 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       icon: const Icon(Icons.delete_outline_rounded,
                           size: 20, color: _coral)),
                 ])),
+                ),
                 const SizedBox(height: 10),
-              ]),
+              ];
+          }),
           const SizedBox(height: 4),
           OutlinedButton.icon(
               onPressed: () => _edit(null),
@@ -5533,6 +5917,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   minimumSize: const Size.fromHeight(48))),
         ]),
       );
+  }
 }
 
 class BudgetsPage extends StatelessWidget {
@@ -5724,11 +6109,18 @@ class BudgetBar extends StatelessWidget {
 }
 
 class AnalyticsPage extends StatefulWidget {
-  const AnalyticsPage(
-      {super.key, required this.transactions, required this.balance});
+  const AnalyticsPage({
+    super.key,
+    required this.transactions,
+    required this.balance,
+    this.categories = const [],
+    this.onEditTransaction,
+  });
 
   final List<MoneyTransaction> transactions;
   final double balance;
+  final List<FinanceCategory> categories;
+  final Future<void> Function(MoneyTransaction transaction)? onEditTransaction;
 
   @override
   State<AnalyticsPage> createState() => _AnalyticsPageState();
@@ -5736,6 +6128,7 @@ class AnalyticsPage extends StatefulWidget {
 
 class _AnalyticsPageState extends State<AnalyticsPage> {
   late DateTime _selectedMonth;
+  var _period = AnalyticsPeriod.month;
 
   @override
   void initState() {
@@ -5744,19 +6137,36 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
     _selectedMonth = DateTime(now.year, now.month);
   }
 
+  Future<void> _openCategory(ExpenseCategoryData category, DateRange range) =>
+      _openCategoryDetails(
+        context,
+        name: category.name,
+        icon: category.icon,
+        color: category.color,
+        transactions: widget.transactions,
+        period: _period,
+        range: range,
+        onEditTransaction: widget.onEditTransaction,
+      ).then((_) {
+        if (mounted) setState(() {});
+      });
+
   @override
   Widget build(BuildContext context) {
-    final monthTransactions = widget.transactions
-        .where((item) => _sameMonth(_dateOf(item), _selectedMonth))
+    final range = analyticsRange(_period, _selectedMonth);
+    final periodTransactions = widget.transactions
+        .where((item) => range.contains(_dateOf(item)))
         .toList();
-    final income = monthTransactions
+    final income = periodTransactions
         .where((item) => item.kind == TransactionKind.income)
         .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final expenses = monthTransactions
+    final expenses = periodTransactions
         .where((item) => item.kind == TransactionKind.expense)
         .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final categories = _expenseCategories(monthTransactions);
+    final categories =
+        expenseCategoryTotals(periodTransactions, widget.categories);
     final monthlyData = _monthlyFlow(widget.transactions, _selectedMonth);
+    final periodShort = analyticsPeriodShort(_period, range);
     return PageFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5773,11 +6183,25 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
               const Spacer(),
               _MonthSelector(
                 selectedMonth: _selectedMonth,
+                label: switch (_period) {
+                  AnalyticsPeriod.quarter ||
+                  AnalyticsPeriod.year =>
+                    periodShort,
+                  _ => null,
+                },
                 onChanged: (month) => setState(() => _selectedMonth = month),
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
+          PillSelector<AnalyticsPeriod>(
+            value: _period,
+            onChanged: (value) => setState(() => _period = value),
+            options: AnalyticsPeriod.values
+                .map((period) => SelectorOption(period, period.label))
+                .toList(),
+          ),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
@@ -5785,7 +6209,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                     label: 'Доходы',
                     amount: _money(income),
                     color: _mint,
-                    period: _monthShort(_selectedMonth)),
+                    period: periodShort),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -5793,7 +6217,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                     label: 'Расходы',
                     amount: _money(expenses),
                     color: _coral,
-                    period: _monthShort(_selectedMonth)),
+                    period: periodShort),
               ),
             ],
           ),
@@ -5802,8 +6226,27 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
             'Расходы по категориям',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
           ),
+          const SizedBox(height: 4),
+          Text(
+            '${analyticsPeriodTitle(_period, range)} · $_displayCurrency',
+            style: const TextStyle(color: _muted, fontSize: 12),
+          ),
           const SizedBox(height: 13),
-          ExpenseBreakdownCard(categories: categories),
+          ExpenseBreakdownCard(
+            categories: categories,
+            onCategoryTap: (category) => _openCategory(category, range),
+          ),
+          if (categories.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ...categories.expand((category) => [
+                  CategorySpendingTile(
+                    category: category,
+                    total: expenses,
+                    onTap: () => _openCategory(category, range),
+                  ),
+                  const SizedBox(height: 10),
+                ]),
+          ],
           const SizedBox(height: 22),
           const Text(
             'Доходы и расходы по месяцам',
@@ -5852,38 +6295,12 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
   }
 }
 
-class ExpenseCategoryData {
-  ExpenseCategoryData(this.name, this.amount, this.color);
-
-  final String name;
-  double amount;
-  final Color color;
-}
-
 class MonthlyFlowData {
   const MonthlyFlowData(this.month, this.income, this.expense);
 
   final DateTime month;
   final double income;
   final double expense;
-}
-
-List<ExpenseCategoryData> _expenseCategories(
-    List<MoneyTransaction> transactions) {
-  final result = <ExpenseCategoryData>[];
-  for (final transaction in transactions) {
-    if (transaction.kind != TransactionKind.expense) continue;
-    final existing =
-        result.indexWhere((item) => item.name == transaction.title);
-    if (existing == -1) {
-      result.add(ExpenseCategoryData(
-          transaction.title, transaction.amount.abs(), transaction.color));
-    } else {
-      result[existing].amount += transaction.amount.abs();
-    }
-  }
-  result.sort((left, right) => right.amount.compareTo(left.amount));
-  return result;
 }
 
 List<MonthlyFlowData> _monthlyFlow(
@@ -6157,7 +6574,9 @@ class _Metric extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              'за $period',
+              _appLanguage == AppLanguage.english
+                  ? 'for $period'
+                  : 'за $period',
               style:
                   TextStyle(color: color.withValues(alpha: .8), fontSize: 11),
             ),
@@ -6170,10 +6589,14 @@ class _MonthSelector extends StatelessWidget {
   const _MonthSelector({
     required this.selectedMonth,
     required this.onChanged,
+    this.label,
   });
 
   final DateTime selectedMonth;
   final ValueChanged<DateTime> onChanged;
+
+  /// Replaces the month name, e.g. with a quarter or a year.
+  final String? label;
 
   Future<void> _openMonthPicker(BuildContext context) async {
     final now = DateTime.now();
@@ -6289,7 +6712,7 @@ class _MonthSelector extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _monthName(selectedMonth),
+                  label ?? _monthName(selectedMonth),
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 12),
                 ),
@@ -6332,9 +6755,14 @@ class Legend extends StatelessWidget {
 }
 
 class ExpenseBreakdownCard extends StatefulWidget {
-  const ExpenseBreakdownCard({super.key, required this.categories});
+  const ExpenseBreakdownCard({
+    super.key,
+    required this.categories,
+    this.onCategoryTap,
+  });
 
   final List<ExpenseCategoryData> categories;
+  final ValueChanged<ExpenseCategoryData>? onCategoryTap;
 
   @override
   State<ExpenseBreakdownCard> createState() => _ExpenseBreakdownCardState();
@@ -6358,6 +6786,10 @@ class _ExpenseBreakdownCardState extends State<ExpenseBreakdownCard> {
     }
     final total = widget.categories
         .fold<double>(0, (sum, category) => sum + category.amount);
+    // The list changes with the period; drop a selection that no longer exists.
+    final selected = _selected != null && _selected! < widget.categories.length
+        ? _selected
+        : null;
     return _Card(
       child: Row(
         children: [
@@ -6366,19 +6798,25 @@ class _ExpenseBreakdownCardState extends State<ExpenseBreakdownCard> {
             height: 112,
             child: ExpenseDonut(
               categories: widget.categories,
-              selectedIndex: _selected,
+              selectedIndex: selected,
               onSelected: (index) => setState(() => _selected = index),
             ),
           ),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
-              children: widget.categories.take(4).map((category) {
+              children: widget.categories.map((category) {
                 final percentage = category.amount / total * 100;
-                return Legend(
-                  text: category.name,
-                  amount: '${percentage.round()}%',
-                  color: category.color,
+                return InkWell(
+                  onTap: widget.onCategoryTap == null
+                      ? null
+                      : () => widget.onCategoryTap!(category),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Legend(
+                    text: category.name,
+                    amount: _percentLabel(percentage),
+                    color: category.color,
+                  ),
                 );
               }).toList(),
             ),
@@ -6779,15 +7217,19 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
           : widget.accounts.first,
     );
     category = widget.categories.firstWhere(
-      (item) => item.name == transaction?.title,
+      (item) => item.name == transaction?.categoryName,
       orElse: () => widget.categories.first,
     );
     date = transaction == null ? DateTime.now() : _dateOf(transaction);
     if (transaction != null) {
       amount.text =
           transaction.amount.abs().toStringAsFixed(2).replaceAll('.', ',');
-      if (kind != TransactionKind.transfer &&
-          transaction.title != category.name) {
+      final defaultTitle = switch (transaction.kind) {
+        TransactionKind.expense => transaction.categoryName,
+        TransactionKind.income => 'Доход',
+        _ => 'Перевод',
+      };
+      if (transaction.title != defaultTitle) {
         title.text = transaction.title;
       }
     }
@@ -6997,6 +7439,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                               ? source.name
                               : null,
                           date: date,
+                          category: kind == TransactionKind.expense
+                              ? category.name
+                              : null,
                         )),
                       );
                     },
@@ -7772,7 +8217,9 @@ class MoneyTransaction {
       {this.kind = TransactionKind.expense,
       this.account,
       this.fromAccount,
-      this.date});
+      this.date,
+      this.category,
+      this.goal});
   final String title, subtitle;
   final double amount;
   final IconData icon;
@@ -7781,6 +8228,42 @@ class MoneyTransaction {
   final String? account;
   final String? fromAccount;
   final DateTime? date;
+
+  /// Expense category. Older records kept it only in [title].
+  final String? category;
+
+  /// Savings goal that received a [TransactionKind.savings] deposit.
+  final String? goal;
+
+  /// The category an expense belongs to, or null for other kinds.
+  String? get categoryName =>
+      kind == TransactionKind.expense ? (category ?? title) : null;
+
+  MoneyTransaction copyWith({
+    String? title,
+    String? subtitle,
+    double? amount,
+    IconData? icon,
+    Color? color,
+    String? account,
+    String? fromAccount,
+    DateTime? date,
+    String? category,
+    String? goal,
+  }) =>
+      MoneyTransaction(
+        title ?? this.title,
+        subtitle ?? this.subtitle,
+        amount ?? this.amount,
+        icon ?? this.icon,
+        color ?? this.color,
+        kind: kind,
+        account: account ?? this.account,
+        fromAccount: fromAccount ?? this.fromAccount,
+        date: date ?? this.date,
+        category: category ?? this.category,
+        goal: goal ?? this.goal,
+      );
 
   Map<String, dynamic> toJson() => {
         'title': title,
@@ -7792,6 +8275,8 @@ class MoneyTransaction {
         'account': account,
         'fromAccount': fromAccount,
         'date': date?.toIso8601String(),
+        if (category != null) 'category': category,
+        if (goal != null) 'goal': goal,
       };
 
   factory MoneyTransaction.fromJson(Map<String, dynamic> json) {
@@ -7811,11 +8296,18 @@ class MoneyTransaction {
       account: json['account'] as String?,
       fromAccount: json['fromAccount'] as String?,
       date: DateTime.tryParse(json['date'] as String? ?? ''),
+      category: _nonEmptyString(json['category']),
+      goal: _nonEmptyString(json['goal']),
     );
   }
 }
 
-enum TransactionKind { expense, income, transfer }
+String? _nonEmptyString(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value : null;
+
+/// [savings] moves money from an account into a savings goal: the account
+/// balance decreases, but it is neither an expense nor an income.
+enum TransactionKind { expense, income, transfer, savings }
 
 enum _TransactionExportFormat {
   csv('CSV', 'csv', 'text/csv'),
@@ -7955,6 +8447,48 @@ class AppStorage {
   static final _secure = FlutterSecureStorage(
     aOptions: AndroidOptions(),
   );
+
+  static const _widgetHideAmountsKey = 'coinly_widget_hide_amounts_v1';
+
+  /// Null until the user chooses; the app then hides amounts when a PIN is set.
+  Future<bool?> widgetAmountsHidden() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      return preferences.getBool(_widgetHideAmountsKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> setWidgetAmountsHidden(bool hidden) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_widgetHideAmountsKey, hidden);
+  }
+
+  static const _reminderEnabledKey = 'coinly_reminder_enabled_v1';
+  static const _reminderMinutesKey = 'coinly_reminder_minutes_v1';
+
+  /// Whether the evening reminder is on, and its time in minutes after midnight.
+  Future<(bool, int)> reminderSettings() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final minutes = preferences.getInt(_reminderMinutesKey);
+      return (
+        preferences.getBool(_reminderEnabledKey) ?? false,
+        minutes != null && minutes >= 0 && minutes < 24 * 60
+            ? minutes
+            : _defaultReminderMinutes,
+      );
+    } catch (_) {
+      return (false, _defaultReminderMinutes);
+    }
+  }
+
+  Future<void> saveReminderSettings(bool enabled, int minutes) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_reminderEnabledKey, enabled);
+    await preferences.setInt(_reminderMinutesKey, minutes);
+  }
 
   Future<AppLanguage> loadLanguage() async {
     try {
@@ -8511,6 +9045,7 @@ class AppData {
           category.color,
           account: account,
           date: date,
+          category: categoryName,
         ));
       }
 
@@ -8588,21 +9123,26 @@ class AppData {
         'currency': currency,
       };
 
-  factory AppData.fromJson(Map<String, dynamic> json) => AppData(
-        balance: (json['balance'] as num?)?.toDouble() ?? 0,
-        transactions: _jsonList(json['transactions'])
+  factory AppData.fromJson(Map<String, dynamic> json) {
+    final categories =
+        _jsonList(json['categories']).map(FinanceCategory.fromJson).toList();
+    return AppData(
+      balance: (json['balance'] as num?)?.toDouble() ?? 0,
+      transactions: resolveTransactionCategories(
+        _jsonList(json['transactions'])
             .map(MoneyTransaction.fromJson)
             .toList(),
-        accounts:
-            _jsonList(json['accounts']).map(BudgetAccount.fromJson).toList(),
-        categories: _jsonList(json['categories'])
-            .map(FinanceCategory.fromJson)
-            .toList(),
-        goals: _jsonList(json['goals']).map(SavingsGoal.fromJson).toList(),
-        currency: _supportedCurrencies.contains(json['currency'])
-            ? json['currency'] as String
-            : 'BYN',
-      );
+        categories,
+      ),
+      accounts:
+          _jsonList(json['accounts']).map(BudgetAccount.fromJson).toList(),
+      categories: categories,
+      goals: _jsonList(json['goals']).map(SavingsGoal.fromJson).toList(),
+      currency: _supportedCurrencies.contains(json['currency'])
+          ? json['currency'] as String
+          : 'BYN',
+    );
+  }
 }
 
 List<Map<String, dynamic>> _jsonList(dynamic value) => value is List
