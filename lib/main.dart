@@ -18,6 +18,7 @@ import 'package:share_plus/share_plus.dart';
 
 part 'src/category_details.dart';
 part 'src/insights.dart';
+part 'src/transactions_page.dart';
 
 // cspell:ignore nifranchin
 
@@ -501,6 +502,22 @@ const _englishStrings = <String, String>{
   'Доля от всех расходов': 'Share of all expenses',
   'Нет операций за этот период': 'No transactions in this period',
   'Выберите месяц': 'Choose a month',
+  'Поиск': 'Search',
+  'Фильтры': 'Filters',
+  'Название, категория, счёт или сумма':
+      'Name, category, account, or amount',
+  'Очистить': 'Clear',
+  'Сбросить фильтры': 'Reset filters',
+  'Переводы': 'Transfers',
+  'Ничего не найдено': 'Nothing found',
+  'Период': 'Period',
+  'Выбранный месяц': 'Selected month',
+  'Всё время': 'All time',
+  'Сумма': 'Amount',
+  'от': 'from',
+  'до': 'to',
+  'Сбросить': 'Reset',
+  'Применить': 'Apply',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -2107,6 +2124,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         transactions: _transactions,
         onAdd: _addTransaction,
         onEdit: _editTransaction,
+        categories: _categories,
+        accounts: _accounts,
       ),
       AccountsPage(
           accounts: _accounts,
@@ -4850,137 +4869,6 @@ class PlannedCard extends StatelessWidget {
           ],
         ),
       );
-}
-
-class TransactionsPage extends StatefulWidget {
-  const TransactionsPage({
-    super.key,
-    required this.transactions,
-    required this.onAdd,
-    required this.onEdit,
-  });
-  final List<MoneyTransaction> transactions;
-  final ValueChanged<TransactionKind> onAdd;
-  final ValueChanged<MoneyTransaction> onEdit;
-  @override
-  State<TransactionsPage> createState() => _TransactionsPageState();
-}
-
-class _TransactionsPageState extends State<TransactionsPage> {
-  DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  TransactionKind? selectedType;
-
-  @override
-  Widget build(BuildContext context) {
-    final monthTransactions = widget.transactions
-        .where((item) => _sameMonth(_dateOf(item), selectedMonth))
-        .toList();
-    final income = monthTransactions
-        .where((item) => item.kind == TransactionKind.income)
-        .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final expense = monthTransactions
-        .where((item) => item.kind == TransactionKind.expense)
-        .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final visibleTransactions = monthTransactions
-        .where((item) => selectedType == null || item.kind == selectedType)
-        .toList();
-    final currentMonth = DateTime(DateTime.now().year, DateTime.now().month);
-    final canGoNext = selectedMonth.isBefore(currentMonth);
-    return PageFrame(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Операции',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(children: [
-            IconButton(
-                onPressed: () => setState(() => selectedMonth =
-                    DateTime(selectedMonth.year, selectedMonth.month - 1)),
-                icon: const Icon(Icons.chevron_left_rounded)),
-            Expanded(
-                child: Text(_monthTitle(selectedMonth),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w800))),
-            IconButton(
-                onPressed: canGoNext
-                    ? () => setState(() => selectedMonth =
-                        DateTime(selectedMonth.year, selectedMonth.month + 1))
-                    : null,
-                icon: const Icon(Icons.chevron_right_rounded)),
-          ]),
-          const SizedBox(height: 16),
-          Text(
-            'Итоги за ${_monthTitle(selectedMonth)}',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _Card(
-            child: Row(
-              children: [
-                Expanded(
-                  child: _Total(
-                    text: 'Доходы',
-                    amount: '+ ${_money(income)}',
-                    color: _mint,
-                  ),
-                ),
-                SizedBox(
-                  width: 1,
-                  height: 38,
-                  child: ColoredBox(color: Color(0xFF343B48)),
-                ),
-                Expanded(
-                  child: _Total(
-                    text: 'Расходы',
-                    amount: '− ${_money(expense)}',
-                    color: _coral,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          PillSelector<TransactionKind?>(
-            value: selectedType,
-            onChanged: (value) => setState(() => selectedType = value),
-            options: const [
-              SelectorOption<TransactionKind?>(null, 'Все'),
-              SelectorOption<TransactionKind?>(
-                  TransactionKind.expense, 'Расходы'),
-              SelectorOption<TransactionKind?>(
-                  TransactionKind.income, 'Доходы'),
-            ],
-          ),
-          const SizedBox(height: 26),
-          const Text(
-            'История операций',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 5),
-          ...visibleTransactions.map((item) =>
-              TransactionTile(item: item, onTap: () => widget.onEdit(item))),
-        ],
-      ),
-    );
-  }
 }
 
 class _Total extends StatelessWidget {
