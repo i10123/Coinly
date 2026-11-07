@@ -4,12 +4,6 @@ part of '../main.dart';
 // Values are prepared here as ready-to-show text; the Kotlin providers in
 // android/app/src/main/kotlin only place them into their layouts.
 
-const _widgetProviders = [
-  'com.GoSoftware.coinly.BalanceWidgetProvider',
-  'com.GoSoftware.coinly.QuickAddWidgetProvider',
-  'com.GoSoftware.coinly.CategoriesWidgetProvider',
-];
-
 const _hiddenAmount = '•••';
 const _widgetTopCategories = 3;
 
@@ -94,33 +88,35 @@ bool get _homeWidgetsSupported {
   }
 }
 
+/// Bridge to the Kotlin widget providers (MainActivity.kt, CoinlyWidgets.kt).
+const _widgetChannel = MethodChannel('coinly/widgets');
+
 /// Saves the snapshot and asks the launcher to redraw the widgets.
 Future<void> syncHomeWidgets(Map<String, String> snapshot) async {
   if (!_homeWidgetsSupported) return;
   try {
-    await Future.wait(snapshot.entries.map(
-        (entry) => HomeWidget.saveWidgetData<String>(entry.key, entry.value)));
-    for (final provider in _widgetProviders) {
-      await HomeWidget.updateWidget(qualifiedAndroidName: provider);
-    }
+    await _widgetChannel.invokeMethod<bool>('update', snapshot);
   } catch (_) {
     // Widgets are optional: a launcher without widget support must not
     // affect saving the budget.
   }
 }
 
+void _handleWidgetLink(Object? link) {
+  final action =
+      widgetActionFromUri(link is String ? Uri.tryParse(link) : null);
+  if (action != null) _pendingWidgetAction.value = action;
+}
+
 /// Listens for widget taps for the whole app lifetime.
 Future<void> listenForHomeWidgetActions() async {
   if (!_homeWidgetsSupported) return;
   try {
-    HomeWidget.widgetClicked.listen((uri) {
-      final action = widgetActionFromUri(uri);
-      if (action != null) _pendingWidgetAction.value = action;
+    _widgetChannel.setMethodCallHandler((call) async {
+      if (call.method == 'link') _handleWidgetLink(call.arguments);
     });
-    final initial =
-        widgetActionFromUri(await HomeWidget.initiallyLaunchedFromHomeWidget());
-    if (initial != null) _pendingWidgetAction.value = initial;
+    _handleWidgetLink(await _widgetChannel.invokeMethod<String>('initialLink'));
   } catch (_) {
-    // No widget plugin on this platform.
+    // No widget bridge on this platform.
   }
 }

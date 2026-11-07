@@ -23,7 +23,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
         NotificationDetails,
         Priority;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:home_widget/home_widget.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
