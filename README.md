@@ -63,6 +63,15 @@ flutter build apk --release --obfuscate --split-debug-info=build/symbols/<вер
 Copy-Item .\build\app\outputs\flutter-apk\app-release.apk .\coinly.apk -Force
 ```
 
+Такой APK подходит для всех процессоров и весит около 50 МБ. APK только для современных телефонов (arm64) весит около 18 МБ:
+
+```powershell
+flutter build apk --release --split-per-abi --target-platform android-arm64 --android-project-arg force-version-code-ignoring-abi=true --obfuscate --split-debug-info=build/symbols/<версия>
+Copy-Item .\build\app\outputs\flutter-apk\app-arm64-v8a-release.apk .\coinly.apk -Force
+```
+
+Флаг `force-version-code-ignoring-abi` обязателен: без него Flutter прибавляет к номеру сборки 2000, и потом обновление из Google Play не установится поверх такого APK.
+
 Готовый файл — `coinly.apk` в корне проекта. Его можно передать на Android-устройство и установить вручную. Google Play Защита может показать предупреждение для APK, которая не опубликована в Google Play.
 
 При первом переходе с версии, запущенной через `flutter run`, на release-версию нужно экспортировать данные и удалить debug-версию: они подписаны разными ключами. Последующие release-обновления устанавливаются поверх приложения без удаления данных.
