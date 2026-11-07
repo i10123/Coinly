@@ -11,17 +11,30 @@ import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter/rendering.dart'
     show debugPaintBaselinesEnabled, debugPaintTextLayoutBoxes;
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart'
+    show
+        AndroidFlutterLocalNotificationsPlugin,
+        AndroidInitializationSettings,
+        AndroidNotificationDetails,
+        AndroidScheduleMode,
+        FlutterLocalNotificationsPlugin,
+        Importance,
+        InitializationSettings,
+        NotificationDetails,
+        Priority;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 part 'src/category_details.dart';
 part 'src/goal_deposit.dart';
 part 'src/home_widgets.dart';
 part 'src/insights.dart';
+part 'src/reminders.dart';
 part 'src/transactions_page.dart';
 
 // cspell:ignore nifranchin
@@ -534,6 +547,11 @@ const _englishStrings = <String, String>{
   'Виджеты и напоминания': 'Widgets and reminders',
   'Скрывать суммы на виджетах': 'Hide amounts on widgets',
   'Виджеты видны без PIN-кода': 'Widgets are visible without the PIN',
+  'Напоминание вечером': 'Evening reminder',
+  'Если за день нет ни одной операции': 'If there are no transactions that day',
+  'Время напоминания': 'Reminder time',
+  'Разрешите уведомления для Coinly в настройках телефона':
+      'Allow notifications for Coinly in the phone settings',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -1625,9 +1643,40 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   Future<void> _loadWidgetPreference() async {
     final preference = await widget.storage.widgetAmountsHidden();
+    final (reminderEnabled, reminderMinutes) =
+        await widget.storage.reminderSettings();
     if (!mounted) return;
-    setState(() => _widgetHidePreference = preference);
+    setState(() {
+      _widgetHidePreference = preference;
+      _reminderEnabled = reminderEnabled;
+      _reminderMinutes = reminderMinutes;
+    });
     _syncWidgets();
+  }
+
+  var _reminderEnabled = false;
+  var _reminderMinutes = _defaultReminderMinutes;
+
+  /// Returns false when the notification permission was refused.
+  Future<bool> _setReminder(bool enabled, int minutes) async {
+    if (enabled && !await DailyReminder.requestPermission()) return false;
+    if (!mounted) return false;
+    setState(() {
+      _reminderEnabled = enabled;
+      _reminderMinutes = minutes;
+    });
+    await widget.storage.saveReminderSettings(enabled, minutes);
+    _rescheduleReminder();
+    return true;
+  }
+
+  void _rescheduleReminder() {
+    if (_tourActive) return;
+    unawaited(DailyReminder.reschedule(
+      enabled: _reminderEnabled,
+      minutes: _reminderMinutes,
+      transactions: List.of(_transactions),
+    ));
   }
 
   Future<void> _setWidgetAmountsHidden(bool hidden) async {
@@ -1639,6 +1688,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   void _syncWidgets() {
     // The guided tour runs on sample data that must not reach the widgets.
     if (_tourActive) return;
+    if (_reminderEnabled) _rescheduleReminder();
     unawaited(syncHomeWidgets(homeWidgetSnapshot(
       transactions: _transactions,
       categories: _categories,
@@ -2363,6 +2413,9 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onClearData: _clearData,
         widgetAmountsHidden: _widgetAmountsHidden,
         onWidgetAmountsHiddenChanged: _setWidgetAmountsHidden,
+        reminderEnabled: _reminderEnabled,
+        reminderMinutes: _reminderMinutes,
+        onReminderChanged: _setReminder,
       ),
     ));
     if (mounted) setState(() {});
@@ -2743,8 +2796,16 @@ class SettingsPage extends StatefulWidget {
     required this.onClearData,
     this.widgetAmountsHidden = false,
     this.onWidgetAmountsHiddenChanged,
+    this.reminderEnabled = false,
+    this.reminderMinutes = _defaultReminderMinutes,
+    this.onReminderChanged,
   });
 
+  final bool reminderEnabled;
+  final int reminderMinutes;
+
+  /// Returns false when notifications are not allowed.
+  final Future<bool> Function(bool enabled, int minutes)? onReminderChanged;
   final bool widgetAmountsHidden;
   final Future<void> Function(bool hidden)? onWidgetAmountsHiddenChanged;
   final bool hasPin;
@@ -2780,11 +2841,42 @@ class _SettingsPageState extends State<SettingsPage> {
   late AppLanguage _language;
   late Duration _lockDelay;
   late bool _widgetAmountsHidden;
+  late bool _reminderEnabled;
+  late int _reminderMinutes;
+
+  Future<void> _changeReminder(bool enabled, int minutes) async {
+    final applied = await widget.onReminderChanged?.call(enabled, minutes);
+    if (!mounted) return;
+    if (applied == true) {
+      setState(() {
+        _reminderEnabled = enabled;
+        _reminderMinutes = minutes;
+      });
+    } else if (enabled) {
+      _showNotice(context, 'Разрешите уведомления для Coinly в настройках телефона');
+    }
+  }
+
+  Future<void> _selectReminderTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+          hour: _reminderMinutes ~/ 60, minute: _reminderMinutes % 60),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (selected == null) return;
+    await _changeReminder(true, selected.hour * 60 + selected.minute);
+  }
 
   @override
   void initState() {
     super.initState();
     _widgetAmountsHidden = widget.widgetAmountsHidden;
+    _reminderEnabled = widget.reminderEnabled;
+    _reminderMinutes = widget.reminderMinutes;
     _hasPin = widget.hasPin;
     _biometricsEnabled = widget.biometricsEnabled;
     _currency = widget.currency;
@@ -3079,6 +3171,26 @@ class _SettingsPageState extends State<SettingsPage> {
                               ?.call(value);
                         },
                       ),
+                      const SizedBox(height: 10),
+                      _SettingsSwitchRow(
+                        icon: Icons.notifications_none_rounded,
+                        color: _amber,
+                        title: 'Напоминание вечером',
+                        subtitle: 'Если за день нет ни одной операции',
+                        value: _reminderEnabled,
+                        onChanged: (value) =>
+                            _changeReminder(value, _reminderMinutes),
+                      ),
+                      if (_reminderEnabled) ...[
+                        const SizedBox(height: 10),
+                        _SettingsRow(
+                          icon: Icons.schedule_rounded,
+                          color: _amber,
+                          title: 'Время напоминания',
+                          subtitle: reminderTimeLabel(_reminderMinutes),
+                          onTap: _selectReminderTime,
+                        ),
+                      ],
                       const SizedBox(height: 28),
                       const Text('Данные',
                           style: TextStyle(
@@ -8312,6 +8424,31 @@ class AppStorage {
   Future<void> setWidgetAmountsHidden(bool hidden) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(_widgetHideAmountsKey, hidden);
+  }
+
+  static const _reminderEnabledKey = 'coinly_reminder_enabled_v1';
+  static const _reminderMinutesKey = 'coinly_reminder_minutes_v1';
+
+  /// Whether the evening reminder is on, and its time in minutes after midnight.
+  Future<(bool, int)> reminderSettings() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final minutes = preferences.getInt(_reminderMinutesKey);
+      return (
+        preferences.getBool(_reminderEnabledKey) ?? false,
+        minutes != null && minutes >= 0 && minutes < 24 * 60
+            ? minutes
+            : _defaultReminderMinutes,
+      );
+    } catch (_) {
+      return (false, _defaultReminderMinutes);
+    }
+  }
+
+  Future<void> saveReminderSettings(bool enabled, int minutes) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_reminderEnabledKey, enabled);
+    await preferences.setInt(_reminderMinutesKey, minutes);
   }
 
   Future<AppLanguage> loadLanguage() async {
