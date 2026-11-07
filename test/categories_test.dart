@@ -86,8 +86,10 @@ void main() {
         goals: [],
         currency: 'BYN',
       ).toJson();
-      (json['transactions'] as List).cast<Map<String, dynamic>>().single
-        ..remove('category');
+      (json['transactions'] as List)
+          .cast<Map<String, dynamic>>()
+          .single
+          .remove('category');
 
       final data = AppData.fromJson(json);
       expect(data.transactions.single.category, 'Продукты');

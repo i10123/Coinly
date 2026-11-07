@@ -16,6 +16,7 @@ import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 
+part 'src/category_details.dart';
 part 'src/insights.dart';
 
 // cspell:ignore nifranchin
@@ -490,6 +491,16 @@ const _englishStrings = <String, String>{
   'Категория с таким названием уже есть':
       'A category with this name already exists',
   'Накопление': 'Savings',
+  'Неделя': 'Week',
+  'Месяц': 'Month',
+  'Квартал': 'Quarter',
+  'Год': 'Year',
+  'Потрачено': 'Spent',
+  'Операций': 'Transactions',
+  'Средний чек': 'Average purchase',
+  'Доля от всех расходов': 'Share of all expenses',
+  'Нет операций за этот период': 'No transactions in this period',
+  'Выберите месяц': 'Choose a month',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -2111,7 +2122,12 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onChanged: _persist,
         onRenamed: _renameCategoryReferences,
       ),
-      AnalyticsPage(transactions: _transactions, balance: _balance),
+      AnalyticsPage(
+        transactions: _transactions,
+        balance: _balance,
+        categories: _categories,
+        onEditTransaction: _editTransaction,
+      ),
     ];
     return Stack(children: [
       Scaffold(
@@ -5745,11 +5761,18 @@ class BudgetBar extends StatelessWidget {
 }
 
 class AnalyticsPage extends StatefulWidget {
-  const AnalyticsPage(
-      {super.key, required this.transactions, required this.balance});
+  const AnalyticsPage({
+    super.key,
+    required this.transactions,
+    required this.balance,
+    this.categories = const [],
+    this.onEditTransaction,
+  });
 
   final List<MoneyTransaction> transactions;
   final double balance;
+  final List<FinanceCategory> categories;
+  final Future<void> Function(MoneyTransaction transaction)? onEditTransaction;
 
   @override
   State<AnalyticsPage> createState() => _AnalyticsPageState();
@@ -5757,6 +5780,7 @@ class AnalyticsPage extends StatefulWidget {
 
 class _AnalyticsPageState extends State<AnalyticsPage> {
   late DateTime _selectedMonth;
+  var _period = AnalyticsPeriod.month;
 
   @override
   void initState() {
@@ -5765,19 +5789,36 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
     _selectedMonth = DateTime(now.year, now.month);
   }
 
+  Future<void> _openCategory(ExpenseCategoryData category, DateRange range) =>
+      _openCategoryDetails(
+        context,
+        name: category.name,
+        icon: category.icon,
+        color: category.color,
+        transactions: widget.transactions,
+        period: _period,
+        range: range,
+        onEditTransaction: widget.onEditTransaction,
+      ).then((_) {
+        if (mounted) setState(() {});
+      });
+
   @override
   Widget build(BuildContext context) {
-    final monthTransactions = widget.transactions
-        .where((item) => _sameMonth(_dateOf(item), _selectedMonth))
+    final range = analyticsRange(_period, _selectedMonth);
+    final periodTransactions = widget.transactions
+        .where((item) => range.contains(_dateOf(item)))
         .toList();
-    final income = monthTransactions
+    final income = periodTransactions
         .where((item) => item.kind == TransactionKind.income)
         .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final expenses = monthTransactions
+    final expenses = periodTransactions
         .where((item) => item.kind == TransactionKind.expense)
         .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final categories = expenseCategoryTotals(monthTransactions);
+    final categories =
+        expenseCategoryTotals(periodTransactions, widget.categories);
     final monthlyData = _monthlyFlow(widget.transactions, _selectedMonth);
+    final periodShort = analyticsPeriodShort(_period, range);
     return PageFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5794,11 +5835,25 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
               const Spacer(),
               _MonthSelector(
                 selectedMonth: _selectedMonth,
+                label: switch (_period) {
+                  AnalyticsPeriod.quarter ||
+                  AnalyticsPeriod.year =>
+                    periodShort,
+                  _ => null,
+                },
                 onChanged: (month) => setState(() => _selectedMonth = month),
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
+          PillSelector<AnalyticsPeriod>(
+            value: _period,
+            onChanged: (value) => setState(() => _period = value),
+            options: AnalyticsPeriod.values
+                .map((period) => SelectorOption(period, period.label))
+                .toList(),
+          ),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
@@ -5806,7 +5861,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                     label: 'Доходы',
                     amount: _money(income),
                     color: _mint,
-                    period: _monthShort(_selectedMonth)),
+                    period: periodShort),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -5814,7 +5869,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                     label: 'Расходы',
                     amount: _money(expenses),
                     color: _coral,
-                    period: _monthShort(_selectedMonth)),
+                    period: periodShort),
               ),
             ],
           ),
@@ -5823,8 +5878,27 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
             'Расходы по категориям',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
           ),
+          const SizedBox(height: 4),
+          Text(
+            '${analyticsPeriodTitle(_period, range)} · $_displayCurrency',
+            style: const TextStyle(color: _muted, fontSize: 12),
+          ),
           const SizedBox(height: 13),
-          ExpenseBreakdownCard(categories: categories),
+          ExpenseBreakdownCard(
+            categories: categories,
+            onCategoryTap: (category) => _openCategory(category, range),
+          ),
+          if (categories.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ...categories.expand((category) => [
+                  CategorySpendingTile(
+                    category: category,
+                    total: expenses,
+                    onTap: () => _openCategory(category, range),
+                  ),
+                  const SizedBox(height: 10),
+                ]),
+          ],
           const SizedBox(height: 22),
           const Text(
             'Доходы и расходы по месяцам',
@@ -6152,7 +6226,9 @@ class _Metric extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              'за $period',
+              _appLanguage == AppLanguage.english
+                  ? 'for $period'
+                  : 'за $period',
               style:
                   TextStyle(color: color.withValues(alpha: .8), fontSize: 11),
             ),
@@ -6165,10 +6241,14 @@ class _MonthSelector extends StatelessWidget {
   const _MonthSelector({
     required this.selectedMonth,
     required this.onChanged,
+    this.label,
   });
 
   final DateTime selectedMonth;
   final ValueChanged<DateTime> onChanged;
+
+  /// Replaces the month name, e.g. with a quarter or a year.
+  final String? label;
 
   Future<void> _openMonthPicker(BuildContext context) async {
     final now = DateTime.now();
@@ -6284,7 +6364,7 @@ class _MonthSelector extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _monthName(selectedMonth),
+                  label ?? _monthName(selectedMonth),
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 12),
                 ),
@@ -6327,9 +6407,14 @@ class Legend extends StatelessWidget {
 }
 
 class ExpenseBreakdownCard extends StatefulWidget {
-  const ExpenseBreakdownCard({super.key, required this.categories});
+  const ExpenseBreakdownCard({
+    super.key,
+    required this.categories,
+    this.onCategoryTap,
+  });
 
   final List<ExpenseCategoryData> categories;
+  final ValueChanged<ExpenseCategoryData>? onCategoryTap;
 
   @override
   State<ExpenseBreakdownCard> createState() => _ExpenseBreakdownCardState();
@@ -6353,6 +6438,10 @@ class _ExpenseBreakdownCardState extends State<ExpenseBreakdownCard> {
     }
     final total = widget.categories
         .fold<double>(0, (sum, category) => sum + category.amount);
+    // The list changes with the period; drop a selection that no longer exists.
+    final selected = _selected != null && _selected! < widget.categories.length
+        ? _selected
+        : null;
     return _Card(
       child: Row(
         children: [
@@ -6361,19 +6450,25 @@ class _ExpenseBreakdownCardState extends State<ExpenseBreakdownCard> {
             height: 112,
             child: ExpenseDonut(
               categories: widget.categories,
-              selectedIndex: _selected,
+              selectedIndex: selected,
               onSelected: (index) => setState(() => _selected = index),
             ),
           ),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
-              children: widget.categories.take(4).map((category) {
+              children: widget.categories.map((category) {
                 final percentage = category.amount / total * 100;
-                return Legend(
-                  text: category.name,
-                  amount: '${percentage.round()}%',
-                  color: category.color,
+                return InkWell(
+                  onTap: widget.onCategoryTap == null
+                      ? null
+                      : () => widget.onCategoryTap!(category),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Legend(
+                    text: category.name,
+                    amount: _percentLabel(percentage),
+                    color: category.color,
+                  ),
                 );
               }).toList(),
             ),
