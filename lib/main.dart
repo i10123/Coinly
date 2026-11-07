@@ -16,6 +16,8 @@ import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 
+part 'src/insights.dart';
+
 // cspell:ignore nifranchin
 
 Future<void> main() async {
@@ -485,6 +487,9 @@ const _englishStrings = <String, String>{
   'окт': 'Oct',
   'ноя': 'Nov',
   'дек': 'Dec',
+  'Категория с таким названием уже есть':
+      'A category with this name already exists',
+  'Накопление': 'Savings',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -1849,18 +1854,19 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           : accountName == null
               ? transaction.subtitle
               : '$accountName · ${_operationDateLabel(_dateOf(transaction))}';
-      _transactions[index] = MoneyTransaction(
-        transaction.title,
-        subtitle,
-        transaction.amount,
-        transaction.icon,
-        transaction.color,
-        kind: transaction.kind,
+      _transactions[index] = transaction.copyWith(
+        subtitle: subtitle,
         account: accountName,
         fromAccount: sourceName,
-        date: transaction.date,
       );
     }
+  }
+
+  void _renameCategoryReferences(String previousName, String updatedName) {
+    final renamed =
+        renameCategoryInTransactions(_transactions, previousName, updatedName);
+    // Update in place: open pages keep a reference to this list.
+    setState(() => _transactions.setAll(0, renamed));
   }
 
   Future<void> _addCard() async {
@@ -2100,7 +2106,11 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           onEditCard: _editCard,
           onDeleteCard: _deleteCard,
           onCopyCardNumber: _copyCardNumber),
-      CategoriesPage(categories: _categories, onChanged: _persist),
+      CategoriesPage(
+        categories: _categories,
+        onChanged: _persist,
+        onRenamed: _renameCategoryReferences,
+      ),
       AnalyticsPage(transactions: _transactions, balance: _balance),
     ];
     return Stack(children: [
@@ -2277,6 +2287,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         TransactionKind.income => 'Доход',
         TransactionKind.expense => 'Расход',
         TransactionKind.transfer => 'Перевод',
+        TransactionKind.savings => 'Накопление',
       };
 
   String _transactionDate(MoneyTransaction transaction) =>
@@ -2296,7 +2307,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       ...transactions.map((transaction) => [
             escape(_transactionDate(transaction)),
             escape(_transactionType(transaction)),
-            safeText(transaction.title),
+            safeText(transaction.categoryName ?? transaction.title),
             escape(transaction.amount.toStringAsFixed(2)),
             escape(_currency),
             safeText(transaction.account ?? ''),
@@ -4847,12 +4858,10 @@ class _TransactionsPageState extends State<TransactionsPage> {
         .where((item) => _sameMonth(_dateOf(item), selectedMonth))
         .toList();
     final income = monthTransactions
-        .where(
-            (item) => item.kind != TransactionKind.transfer && item.amount > 0)
-        .fold<double>(0, (sum, item) => sum + item.amount);
+        .where((item) => item.kind == TransactionKind.income)
+        .fold<double>(0, (sum, item) => sum + item.amount.abs());
     final expense = monthTransactions
-        .where(
-            (item) => item.kind != TransactionKind.transfer && item.amount < 0)
+        .where((item) => item.kind == TransactionKind.expense)
         .fold<double>(0, (sum, item) => sum + item.amount.abs());
     final visibleTransactions = monthTransactions
         .where((item) => selectedType == null || item.kind == selectedType)
@@ -5441,9 +5450,13 @@ class CategoriesPage extends StatefulWidget {
     super.key,
     required this.categories,
     required this.onChanged,
+    required this.onRenamed,
   });
   final List<FinanceCategory> categories;
   final VoidCallback onChanged;
+
+  /// Called before [onChanged] so operations follow the renamed category.
+  final void Function(String previousName, String updatedName) onRenamed;
   @override
   State<CategoriesPage> createState() => _CategoriesPageState();
 }
@@ -5471,7 +5484,14 @@ class _CategoriesPageState extends State<CategoriesPage> {
                     child: const Text('Сохранить'))
               ],
             ));
-    if (name == null || name.isEmpty) return;
+    if (name == null || name.isEmpty || name == category?.name) return;
+    final duplicate = widget.categories.any((item) =>
+        item != category && item.name.toLowerCase() == name.toLowerCase());
+    if (duplicate) {
+      if (mounted) _showNotice(context, 'Категория с таким названием уже есть');
+      return;
+    }
+    final previousName = category?.name;
     setState(() {
       if (category == null) {
         widget.categories
@@ -5480,6 +5500,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
         category.name = name;
       }
     });
+    if (previousName != null) widget.onRenamed(previousName, name);
     widget.onChanged();
   }
 
@@ -5755,7 +5776,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
     final expenses = monthTransactions
         .where((item) => item.kind == TransactionKind.expense)
         .fold<double>(0, (sum, item) => sum + item.amount.abs());
-    final categories = _expenseCategories(monthTransactions);
+    final categories = expenseCategoryTotals(monthTransactions);
     final monthlyData = _monthlyFlow(widget.transactions, _selectedMonth);
     return PageFrame(
       child: Column(
@@ -5852,38 +5873,12 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
   }
 }
 
-class ExpenseCategoryData {
-  ExpenseCategoryData(this.name, this.amount, this.color);
-
-  final String name;
-  double amount;
-  final Color color;
-}
-
 class MonthlyFlowData {
   const MonthlyFlowData(this.month, this.income, this.expense);
 
   final DateTime month;
   final double income;
   final double expense;
-}
-
-List<ExpenseCategoryData> _expenseCategories(
-    List<MoneyTransaction> transactions) {
-  final result = <ExpenseCategoryData>[];
-  for (final transaction in transactions) {
-    if (transaction.kind != TransactionKind.expense) continue;
-    final existing =
-        result.indexWhere((item) => item.name == transaction.title);
-    if (existing == -1) {
-      result.add(ExpenseCategoryData(
-          transaction.title, transaction.amount.abs(), transaction.color));
-    } else {
-      result[existing].amount += transaction.amount.abs();
-    }
-  }
-  result.sort((left, right) => right.amount.compareTo(left.amount));
-  return result;
 }
 
 List<MonthlyFlowData> _monthlyFlow(
@@ -6779,15 +6774,19 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
           : widget.accounts.first,
     );
     category = widget.categories.firstWhere(
-      (item) => item.name == transaction?.title,
+      (item) => item.name == transaction?.categoryName,
       orElse: () => widget.categories.first,
     );
     date = transaction == null ? DateTime.now() : _dateOf(transaction);
     if (transaction != null) {
       amount.text =
           transaction.amount.abs().toStringAsFixed(2).replaceAll('.', ',');
-      if (kind != TransactionKind.transfer &&
-          transaction.title != category.name) {
+      final defaultTitle = switch (transaction.kind) {
+        TransactionKind.expense => transaction.categoryName,
+        TransactionKind.income => 'Доход',
+        _ => 'Перевод',
+      };
+      if (transaction.title != defaultTitle) {
         title.text = transaction.title;
       }
     }
@@ -6997,6 +6996,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                               ? source.name
                               : null,
                           date: date,
+                          category: kind == TransactionKind.expense
+                              ? category.name
+                              : null,
                         )),
                       );
                     },
@@ -7772,7 +7774,9 @@ class MoneyTransaction {
       {this.kind = TransactionKind.expense,
       this.account,
       this.fromAccount,
-      this.date});
+      this.date,
+      this.category,
+      this.goal});
   final String title, subtitle;
   final double amount;
   final IconData icon;
@@ -7781,6 +7785,42 @@ class MoneyTransaction {
   final String? account;
   final String? fromAccount;
   final DateTime? date;
+
+  /// Expense category. Older records kept it only in [title].
+  final String? category;
+
+  /// Savings goal that received a [TransactionKind.savings] deposit.
+  final String? goal;
+
+  /// The category an expense belongs to, or null for other kinds.
+  String? get categoryName =>
+      kind == TransactionKind.expense ? (category ?? title) : null;
+
+  MoneyTransaction copyWith({
+    String? title,
+    String? subtitle,
+    double? amount,
+    IconData? icon,
+    Color? color,
+    String? account,
+    String? fromAccount,
+    DateTime? date,
+    String? category,
+    String? goal,
+  }) =>
+      MoneyTransaction(
+        title ?? this.title,
+        subtitle ?? this.subtitle,
+        amount ?? this.amount,
+        icon ?? this.icon,
+        color ?? this.color,
+        kind: kind,
+        account: account ?? this.account,
+        fromAccount: fromAccount ?? this.fromAccount,
+        date: date ?? this.date,
+        category: category ?? this.category,
+        goal: goal ?? this.goal,
+      );
 
   Map<String, dynamic> toJson() => {
         'title': title,
@@ -7792,6 +7832,8 @@ class MoneyTransaction {
         'account': account,
         'fromAccount': fromAccount,
         'date': date?.toIso8601String(),
+        if (category != null) 'category': category,
+        if (goal != null) 'goal': goal,
       };
 
   factory MoneyTransaction.fromJson(Map<String, dynamic> json) {
@@ -7811,11 +7853,18 @@ class MoneyTransaction {
       account: json['account'] as String?,
       fromAccount: json['fromAccount'] as String?,
       date: DateTime.tryParse(json['date'] as String? ?? ''),
+      category: _nonEmptyString(json['category']),
+      goal: _nonEmptyString(json['goal']),
     );
   }
 }
 
-enum TransactionKind { expense, income, transfer }
+String? _nonEmptyString(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value : null;
+
+/// [savings] moves money from an account into a savings goal: the account
+/// balance decreases, but it is neither an expense nor an income.
+enum TransactionKind { expense, income, transfer, savings }
 
 enum _TransactionExportFormat {
   csv('CSV', 'csv', 'text/csv'),
@@ -8511,6 +8560,7 @@ class AppData {
           category.color,
           account: account,
           date: date,
+          category: categoryName,
         ));
       }
 
@@ -8588,21 +8638,26 @@ class AppData {
         'currency': currency,
       };
 
-  factory AppData.fromJson(Map<String, dynamic> json) => AppData(
-        balance: (json['balance'] as num?)?.toDouble() ?? 0,
-        transactions: _jsonList(json['transactions'])
+  factory AppData.fromJson(Map<String, dynamic> json) {
+    final categories =
+        _jsonList(json['categories']).map(FinanceCategory.fromJson).toList();
+    return AppData(
+      balance: (json['balance'] as num?)?.toDouble() ?? 0,
+      transactions: resolveTransactionCategories(
+        _jsonList(json['transactions'])
             .map(MoneyTransaction.fromJson)
             .toList(),
-        accounts:
-            _jsonList(json['accounts']).map(BudgetAccount.fromJson).toList(),
-        categories: _jsonList(json['categories'])
-            .map(FinanceCategory.fromJson)
-            .toList(),
-        goals: _jsonList(json['goals']).map(SavingsGoal.fromJson).toList(),
-        currency: _supportedCurrencies.contains(json['currency'])
-            ? json['currency'] as String
-            : 'BYN',
-      );
+        categories,
+      ),
+      accounts:
+          _jsonList(json['accounts']).map(BudgetAccount.fromJson).toList(),
+      categories: categories,
+      goals: _jsonList(json['goals']).map(SavingsGoal.fromJson).toList(),
+      currency: _supportedCurrencies.contains(json['currency'])
+          ? json['currency'] as String
+          : 'BYN',
+    );
+  }
 }
 
 List<Map<String, dynamic>> _jsonList(dynamic value) => value is List
