@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:math' as math;
 
@@ -11,6 +12,7 @@ import 'package:flutter/rendering.dart'
     show debugPaintBaselinesEnabled, debugPaintTextLayoutBoxes;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +20,7 @@ import 'package:share_plus/share_plus.dart';
 
 part 'src/category_details.dart';
 part 'src/goal_deposit.dart';
+part 'src/home_widgets.dart';
 part 'src/insights.dart';
 part 'src/transactions_page.dart';
 
@@ -67,6 +70,7 @@ Future<void> main() async {
     initialLanguage: language,
     initialLockDelay: lockDelay,
   ));
+  unawaited(listenForHomeWidgetActions());
 }
 
 /// Keeps Flutter Inspector's text guides out of the guided-tour UI in debug.
@@ -527,6 +531,9 @@ const _englishStrings = <String, String>{
       'The amount reduces the account balance and adds to the saved amount. It is not counted as an expense.',
   'Отменить пополнение цели?': 'Cancel the goal deposit?',
   'Отменить пополнение': 'Cancel deposit',
+  'Виджеты и напоминания': 'Widgets and reminders',
+  'Скрывать суммы на виджетах': 'Hide amounts on widgets',
+  'Виджеты видны без PIN-кода': 'Widgets are visible without the PIN',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -1590,12 +1597,65 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     if (_tourActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _activateTourStep(0));
     }
+    _pendingWidgetAction.addListener(_handleWidgetAction);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handleWidgetAction());
+    _loadWidgetPreference();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoinlyHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.hasPin != widget.hasPin ||
+        oldWidget.language != widget.language) {
+      _syncWidgets();
+    }
   }
 
   @override
   void dispose() {
+    _pendingWidgetAction.removeListener(_handleWidgetAction);
     _dashboardScrollController.dispose();
     super.dispose();
+  }
+
+  bool? _widgetHidePreference;
+
+  /// Amounts on the home screen are hidden by default when a PIN is set.
+  bool get _widgetAmountsHidden => _widgetHidePreference ?? widget.hasPin;
+
+  Future<void> _loadWidgetPreference() async {
+    final preference = await widget.storage.widgetAmountsHidden();
+    if (!mounted) return;
+    setState(() => _widgetHidePreference = preference);
+    _syncWidgets();
+  }
+
+  Future<void> _setWidgetAmountsHidden(bool hidden) async {
+    setState(() => _widgetHidePreference = hidden);
+    await widget.storage.setWidgetAmountsHidden(hidden);
+    _syncWidgets();
+  }
+
+  void _syncWidgets() {
+    // The guided tour runs on sample data that must not reach the widgets.
+    if (_tourActive) return;
+    unawaited(syncHomeWidgets(homeWidgetSnapshot(
+      transactions: _transactions,
+      categories: _categories,
+      balance: _balance,
+      currency: _currency,
+      hideAmounts: _widgetAmountsHidden,
+    )));
+  }
+
+  void _handleWidgetAction() {
+    final action = _pendingWidgetAction.value;
+    if (action == null || !mounted || _tourActive) return;
+    _pendingWidgetAction.value = null;
+    // Close anything open on top of the home screen first.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (_tab != 0) setState(() => _tab = 0);
+    _addTransaction(action);
   }
 
   bool _addMissingBaseCategories(List<FinanceCategory> categories) {
@@ -1614,6 +1674,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   Future<void> _persist() async {
     _syncBalance();
+    _syncWidgets();
     final dataSnapshot = _dataSnapshot().toJson();
     final cardsSnapshot = _cards.map((card) => card.toJson()).toList();
     await _enqueueStorageWrite(() async {
@@ -2187,6 +2248,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           widget.storage.clearFinancialData(empty),
           widget.storage.completeInterfaceTour(),
         ]));
+    _syncWidgets();
   }
 
   @override
@@ -2299,6 +2361,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         language: widget.language,
         onLanguageChanged: widget.onLanguageChanged,
         onClearData: _clearData,
+        widgetAmountsHidden: _widgetAmountsHidden,
+        onWidgetAmountsHiddenChanged: _setWidgetAmountsHidden,
       ),
     ));
     if (mounted) setState(() {});
@@ -2651,6 +2715,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       _cards = [];
     });
     await _enqueueStorageWrite(() => widget.storage.clearFinancialData(empty));
+    _syncWidgets();
     if (mounted) _showNotice(context, 'Данные приложения очищены');
   }
 }
@@ -2676,8 +2741,12 @@ class SettingsPage extends StatefulWidget {
     required this.language,
     required this.onLanguageChanged,
     required this.onClearData,
+    this.widgetAmountsHidden = false,
+    this.onWidgetAmountsHiddenChanged,
   });
 
+  final bool widgetAmountsHidden;
+  final Future<void> Function(bool hidden)? onWidgetAmountsHiddenChanged;
   final bool hasPin;
   final bool biometricsEnabled;
   final Future<void> Function(String pin) onSetPin;
@@ -2710,10 +2779,12 @@ class _SettingsPageState extends State<SettingsPage> {
   late String _currency;
   late AppLanguage _language;
   late Duration _lockDelay;
+  late bool _widgetAmountsHidden;
 
   @override
   void initState() {
     super.initState();
+    _widgetAmountsHidden = widget.widgetAmountsHidden;
     _hasPin = widget.hasPin;
     _biometricsEnabled = widget.biometricsEnabled;
     _currency = widget.currency;
@@ -2990,6 +3061,25 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ],
                       const SizedBox(height: 28),
+                      const Text('Виджеты и напоминания',
+                          style: TextStyle(
+                              color: _muted,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 10),
+                      _SettingsSwitchRow(
+                        icon: Icons.widgets_outlined,
+                        color: _mint,
+                        title: 'Скрывать суммы на виджетах',
+                        subtitle: 'Виджеты видны без PIN-кода',
+                        value: _widgetAmountsHidden,
+                        onChanged: (value) async {
+                          setState(() => _widgetAmountsHidden = value);
+                          await widget.onWidgetAmountsHiddenChanged
+                              ?.call(value);
+                        },
+                      ),
+                      const SizedBox(height: 28),
                       const Text('Данные',
                           style: TextStyle(
                               color: _muted,
@@ -3068,6 +3158,58 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
+      );
+}
+
+/// A settings card with a switch, styled like the biometrics row.
+class _SettingsSwitchRow extends StatelessWidget {
+  const _SettingsSwitchRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(subtitle,
+                    style: const TextStyle(color: _muted, fontSize: 12)),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            value: value,
+            activeThumbColor: color,
+            onChanged: onChanged,
+          ),
+        ]),
       );
 }
 
@@ -8154,6 +8296,23 @@ class AppStorage {
   static final _secure = FlutterSecureStorage(
     aOptions: AndroidOptions(),
   );
+
+  static const _widgetHideAmountsKey = 'coinly_widget_hide_amounts_v1';
+
+  /// Null until the user chooses; the app then hides amounts when a PIN is set.
+  Future<bool?> widgetAmountsHidden() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      return preferences.getBool(_widgetHideAmountsKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> setWidgetAmountsHidden(bool hidden) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_widgetHideAmountsKey, hidden);
+  }
 
   Future<AppLanguage> loadLanguage() async {
     try {

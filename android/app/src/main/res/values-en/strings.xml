@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_balance_label">Coinly · Balance</string>
+    <string name="widget_balance_title">Total balance</string>
+    <string name="widget_balance_description">Total balance with income and expenses this month</string>
+    <string name="widget_quick_add_label">Coinly · Quick add</string>
+    <string name="widget_quick_add_description">Add an expense, income, or transfer in one tap</string>
+    <string name="widget_action_expense">Expense</string>
+    <string name="widget_action_income">Income</string>
+    <string name="widget_action_transfer">Transfer</string>
+    <string name="widget_categories_label">Coinly · Spending this month</string>
+    <string name="widget_categories_title">Spending this month</string>
+    <string name="widget_categories_description">The three categories with the most spending</string>
+    <string name="widget_categories_empty">No expenses this month yet</string>
+</resources>

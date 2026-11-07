@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_balance_label">Coinly · Баланс</string>
+    <string name="widget_balance_title">Общий баланс</string>
+    <string name="widget_balance_description">Общий баланс, доходы и расходы за месяц</string>
+    <string name="widget_quick_add_label">Coinly · Быстрое добавление</string>
+    <string name="widget_quick_add_description">Расход, доход или перевод в одно касание</string>
+    <string name="widget_action_expense">Расход</string>
+    <string name="widget_action_income">Доход</string>
+    <string name="widget_action_transfer">Перевод</string>
+    <string name="widget_categories_label">Coinly · Траты за месяц</string>
+    <string name="widget_categories_title">Траты за месяц</string>
+    <string name="widget_categories_description">Три категории с самыми большими тратами</string>
+    <string name="widget_categories_empty">В этом месяце трат пока нет</string>
+</resources>
