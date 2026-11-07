@@ -124,6 +124,40 @@ void main() {
     });
   });
 
+  group('categories page', () {
+    testWidgets('shows spending this month and opens details', (tester) async {
+      tester.view.physicalSize = const Size(1500, 3000);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final now = DateTime.now();
+      final transactions = [
+        _expense('Лидл', 12, category: 'Продукты', date: now),
+        _expense('Продукты', 8, category: 'Продукты', date: now),
+      ];
+      String? renamedFrom;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: CategoriesPage(
+            categories: [_groceries, _cafe],
+            transactions: transactions,
+            onChanged: () {},
+            onRenamed: (previous, _) => renamedFrom = previous,
+          ),
+        ),
+      ));
+
+      expect(find.textContaining('20,00'), findsWidgets);
+      expect(find.textContaining('2 операции'), findsOneWidget);
+      expect(find.text('В этом месяце трат нет'), findsOneWidget);
+
+      await tester.tap(find.text('Продукты'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoryDetailsPage), findsOneWidget);
+      expect(find.text('Лидл'), findsOneWidget);
+      expect(renamedFrom, isNull);
+    });
+  });
+
   group('transaction editor', () {
     Future<TransactionEditorResult?> openEditor(
         WidgetTester tester, MoneyTransaction transaction) async {

@@ -2121,6 +2121,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         categories: _categories,
         onChanged: _persist,
         onRenamed: _renameCategoryReferences,
+        transactions: _transactions,
+        onEditTransaction: _editTransaction,
       ),
       AnalyticsPage(
         transactions: _transactions,
@@ -5467,9 +5469,13 @@ class CategoriesPage extends StatefulWidget {
     required this.categories,
     required this.onChanged,
     required this.onRenamed,
+    this.transactions = const [],
+    this.onEditTransaction,
   });
   final List<FinanceCategory> categories;
   final VoidCallback onChanged;
+  final List<MoneyTransaction> transactions;
+  final Future<void> Function(MoneyTransaction transaction)? onEditTransaction;
 
   /// Called before [onChanged] so operations follow the renamed category.
   final void Function(String previousName, String updatedName) onRenamed;
@@ -5520,8 +5526,31 @@ class _CategoriesPageState extends State<CategoriesPage> {
     widget.onChanged();
   }
 
+  Future<void> _open(FinanceCategory category, DateRange range) async {
+    await _openCategoryDetails(
+      context,
+      name: category.name,
+      icon: category.icon,
+      color: category.color,
+      transactions: widget.transactions,
+      period: AnalyticsPeriod.month,
+      range: range,
+      onEditTransaction: widget.onEditTransaction,
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
-  Widget build(BuildContext context) => PageFrame(
+  Widget build(BuildContext context) {
+    final range = analyticsRange(AnalyticsPeriod.month, DateTime.now());
+    final totals = {
+      for (final item in expenseCategoryTotals(
+          widget.transactions.where((item) => range.contains(_dateOf(item)))))
+        item.name: item,
+    };
+    final monthTotal =
+        totals.values.fold<double>(0, (sum, item) => sum + item.amount);
+    return PageFrame(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Категории',
               style: Theme.of(context)
@@ -5529,10 +5558,18 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   .headlineMedium
                   ?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 5),
-          const Text('Расходы', style: TextStyle(color: _muted)),
+          Text(
+              '${_tr('Расходы')} · ${_monthTitle(range.start)}: '
+              '${_money(monthTotal)} $_displayCurrency',
+              style: const TextStyle(color: _muted)),
           const SizedBox(height: 18),
-          ...widget.categories.expand((category) => [
-                _Card(
+          ...widget.categories.expand((category) {
+            final spent = totals[category.name];
+            return [
+                InkWell(
+                  onTap: () => _open(category, range),
+                  borderRadius: BorderRadius.circular(20),
+                  child: _Card(
                     child: Row(children: [
                   Container(
                       width: 42,
@@ -5543,8 +5580,23 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       child: Icon(category.icon, color: category.color)),
                   const SizedBox(width: 12),
                   Expanded(
-                      child: Text(category.name,
-                          style: const TextStyle(fontWeight: FontWeight.w800))),
+                      child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(category.name,
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 3),
+                      Text(
+                        spent == null
+                            ? (_appLanguage == AppLanguage.english
+                                ? 'No expenses this month'
+                                : 'В этом месяце трат нет')
+                            : '${_money(spent.amount)} $_displayCurrency · '
+                                '${_operationsCountLabel(spent.count)}',
+                        style: const TextStyle(color: _muted, fontSize: 12),
+                      ),
+                    ],
+                  )),
                   IconButton(
                       onPressed: () => _edit(category),
                       icon: const Icon(Icons.edit_outlined, size: 20)),
@@ -5559,8 +5611,10 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       icon: const Icon(Icons.delete_outline_rounded,
                           size: 20, color: _coral)),
                 ])),
+                ),
                 const SizedBox(height: 10),
-              ]),
+              ];
+          }),
           const SizedBox(height: 4),
           OutlinedButton.icon(
               onPressed: () => _edit(null),
@@ -5570,6 +5624,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   minimumSize: const Size.fromHeight(48))),
         ]),
       );
+  }
 }
 
 class BudgetsPage extends StatelessWidget {

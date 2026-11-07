@@ -55,18 +55,8 @@ void main() {
       (tester) async {
     final date = DateTime.now().subtract(const Duration(days: 3));
     const months = [
-      'янв.',
-      'фев.',
-      'мар.',
-      'апр.',
-      'мая',
-      'июн.',
-      'июл.',
-      'авг.',
-      'сен.',
-      'окт.',
-      'ноя.',
-      'дек.',
+      'янв.', 'фев.', 'мар.', 'апр.', 'мая', 'июн.',
+      'июл.', 'авг.', 'сен.', 'окт.', 'ноя.', 'дек.',
     ];
 
     await tester.pumpWidget(
