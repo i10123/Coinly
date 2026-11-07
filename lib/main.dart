@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 
 part 'src/category_details.dart';
+part 'src/goal_deposit.dart';
 part 'src/insights.dart';
 part 'src/transactions_page.dart';
 
@@ -518,6 +519,14 @@ const _englishStrings = <String, String>{
   'до': 'to',
   'Сбросить': 'Reset',
   'Применить': 'Apply',
+  'Отложить в цель': 'Save for goal',
+  'Отложить': 'Save',
+  'Введите сумму больше нуля': 'Enter an amount greater than zero',
+  'Списать со счёта': 'Take from account',
+  'Сумма уменьшит остаток счёта и прибавится к накопленному. В расходы она не попадёт.':
+      'The amount reduces the account balance and adds to the saved amount. It is not counted as an expense.',
+  'Отменить пополнение цели?': 'Cancel the goal deposit?',
+  'Отменить пополнение': 'Cancel deposit',
 };
 
 /// A drop-in localized replacement for Material [Text].
@@ -1703,6 +1712,10 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   }
 
   Future<void> _editTransaction(MoneyTransaction transaction) async {
+    if (transaction.kind == TransactionKind.savings) {
+      await _cancelGoalDeposit(transaction);
+      return;
+    }
     final result = await showModalBottomSheet<TransactionEditorResult>(
       context: context,
       isScrollControlled: true,
@@ -1990,10 +2003,82 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     );
     if (updated == null) return;
     setState(() {
+      final renamed =
+          renameGoalInTransactions(_transactions, goal.name, updated.name);
+      _transactions.setAll(0, renamed);
       goal.name = updated.name;
       goal.target = updated.target;
       goal.saved = updated.saved;
       goal.color = updated.color;
+    });
+    await _persist();
+  }
+
+  Future<void> _depositToGoal(SavingsGoal goal) async {
+    if (_accounts.isEmpty) {
+      await _showCreateFirstAccountPrompt();
+      return;
+    }
+    final deposit = await showModalBottomSheet<GoalDeposit>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => GoalDepositSheet(
+        goal: goal,
+        accounts: _accounts,
+        dark: widget.dark,
+      ),
+    );
+    if (deposit == null || !mounted) return;
+    final transaction = goalDepositTransaction(goal, deposit, DateTime.now());
+    setState(() {
+      _transactions.insert(0, transaction);
+      _applyTransaction(transaction);
+      goal.saved += deposit.amount;
+    });
+    await _persist();
+    if (mounted) {
+      _showNotice(
+        context,
+        _appLanguage == AppLanguage.english
+            ? 'Saved for “${goal.name}”'
+            : 'Отложено в цель «${goal.name}»',
+      );
+    }
+  }
+
+  /// Deposits into savings goals are not edited in the operation form:
+  /// they can only be cancelled, returning the money to the account.
+  Future<void> _cancelGoalDeposit(MoneyTransaction transaction) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Отменить пополнение цели?'),
+        content: Text(_appLanguage == AppLanguage.english
+            ? 'The amount returns to “${transaction.account ?? ''}” and is removed from the goal “${transaction.goal ?? ''}”.'
+            : 'Сумма вернётся на счёт «${transaction.account ?? ''}» и уменьшит накопленное в цели «${transaction.goal ?? ''}».'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: _coral),
+            child: const Text('Отменить пополнение'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _applyTransaction(transaction, reverse: true);
+      _transactions.remove(transaction);
+      for (final goal in _goals) {
+        if (goal.name == transaction.goal) {
+          goal.saved = math.max(0, goal.saved - transaction.amount.abs());
+          break;
+        }
+      }
     });
     await _persist();
   }
@@ -2116,6 +2201,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onAdd: _addTransaction,
         onAddGoal: _addGoal,
         onEditGoal: _editGoal,
+        onDepositGoal: _depositToGoal,
         onShowAll: () => _changeTab(1),
         onShowAccounts: () => _changeTab(2),
         onSettings: _openSettings,
@@ -3842,6 +3928,7 @@ class DashboardPage extends StatelessWidget {
     required this.onShowAll,
     required this.onShowAccounts,
     required this.onSettings,
+    this.onDepositGoal,
   });
   final double balance;
   final List<MoneyTransaction> transactions;
@@ -3851,6 +3938,7 @@ class DashboardPage extends StatelessWidget {
   final ValueChanged<TransactionKind> onAdd;
   final VoidCallback onAddGoal;
   final ValueChanged<SavingsGoal> onEditGoal;
+  final ValueChanged<SavingsGoal>? onDepositGoal;
   final VoidCallback onShowAll;
   final VoidCallback onShowAccounts;
   final VoidCallback onSettings;
@@ -3880,6 +3968,7 @@ class DashboardPage extends StatelessWidget {
             onShowAccounts: onShowAccounts,
             onAddGoal: onAddGoal,
             onEditGoal: onEditGoal,
+            onDepositGoal: onDepositGoal,
           ),
           const SizedBox(height: 16),
           _SectionTitle(title: 'Счета', action: ''),
@@ -4155,6 +4244,7 @@ class BalanceGoalsCarousel extends StatefulWidget {
     required this.onShowAccounts,
     required this.onAddGoal,
     required this.onEditGoal,
+    this.onDepositGoal,
   });
 
   final double balance;
@@ -4163,6 +4253,7 @@ class BalanceGoalsCarousel extends StatefulWidget {
   final VoidCallback onShowAccounts;
   final VoidCallback onAddGoal;
   final ValueChanged<SavingsGoal> onEditGoal;
+  final ValueChanged<SavingsGoal>? onDepositGoal;
 
   @override
   State<BalanceGoalsCarousel> createState() => _BalanceGoalsCarouselState();
@@ -4208,6 +4299,9 @@ class _BalanceGoalsCarouselState extends State<BalanceGoalsCarousel> {
                   goal: goal,
                   onTap: () => widget.onEditGoal(goal),
                   onAddGoal: widget.onAddGoal,
+                  onDeposit: widget.onDepositGoal == null
+                      ? null
+                      : () => widget.onDepositGoal!(goal),
                 );
               },
             ),
@@ -4293,11 +4387,13 @@ class _SavingsGoalCard extends StatelessWidget {
     required this.goal,
     required this.onTap,
     required this.onAddGoal,
+    this.onDeposit,
   });
 
   final SavingsGoal goal;
   final VoidCallback onTap;
   final VoidCallback onAddGoal;
+  final VoidCallback? onDeposit;
 
   @override
   Widget build(BuildContext context) {
@@ -4369,9 +4465,25 @@ class _SavingsGoalCard extends StatelessWidget {
                     style: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 16)),
                 const Text(' из ', style: TextStyle(color: _muted)),
-                Text('${_money(goal.target)} $_displayCurrency',
-                    style: const TextStyle(color: _muted, fontSize: 13)),
+                Flexible(
+                  child: Text('${_money(goal.target)} $_displayCurrency',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _muted, fontSize: 13)),
+                ),
                 const Spacer(),
+                if (onDeposit != null)
+                  IconButton(
+                    onPressed: onDeposit,
+                    tooltip: _tr('Отложить в цель'),
+                    icon: const Icon(Icons.savings_outlined, size: 19),
+                    color: _amber,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(34, 22),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
                 const Icon(Icons.edit_outlined, size: 17, color: _muted),
               ]),
             ],
