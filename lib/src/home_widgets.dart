@@ -43,12 +43,6 @@ Map<String, String> homeWidgetSnapshot({
   final range = analyticsRange(AnalyticsPeriod.month, today);
   final month =
       transactions.where((item) => range.contains(_dateOf(item))).toList();
-  final income = month
-      .where((item) => item.kind == TransactionKind.income)
-      .fold<double>(0, (sum, item) => sum + item.amount.abs());
-  final expense = month
-      .where((item) => item.kind == TransactionKind.expense)
-      .fold<double>(0, (sum, item) => sum + item.amount.abs());
   final symbol = _widgetCurrency(currency);
   String amount(double value) =>
       hideAmounts ? _hiddenAmount : '${_money(value)} $symbol';
@@ -59,11 +53,6 @@ Map<String, String> homeWidgetSnapshot({
   return {
     'title_balance': _tr('Общий баланс'),
     'balance': amount(balance),
-    'title_income': _tr('Доходы'),
-    'income': hideAmounts ? _hiddenAmount : '+ ${_money(income)} $symbol',
-    'title_expense': _tr('Расходы'),
-    'expense': hideAmounts ? _hiddenAmount : '− ${_money(expense)} $symbol',
-    'month': _monthTitle(range.start),
     'title_categories': english ? 'Spending this month' : 'Траты за месяц',
     'empty_categories':
         english ? 'No expenses this month yet' : 'В этом месяце трат пока нет',

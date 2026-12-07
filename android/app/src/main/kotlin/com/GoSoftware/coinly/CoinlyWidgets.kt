@@ -67,7 +67,7 @@ object CoinlyWidgets {
 private fun SharedPreferences.text(key: String, fallback: String = ""): String =
     getString(key, null) ?: fallback
 
-/** Total balance with this month's income and expenses. */
+/** Total balance across accounts. */
 class BalanceWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val data = CoinlyWidgets.data(context)
@@ -78,9 +78,6 @@ class BalanceWidgetProvider : AppWidgetProvider() {
                     data.text("title_balance", context.getString(R.string.widget_balance_title)),
                 )
                 setTextViewText(R.id.widget_balance, data.text("balance", "—"))
-                setTextViewText(R.id.widget_month, data.text("month"))
-                setTextViewText(R.id.widget_income, data.text("income", "—"))
-                setTextViewText(R.id.widget_expense, data.text("expense", "—"))
                 setOnClickPendingIntent(R.id.widget_root, CoinlyWidgets.launch(context, "coinly://open"))
             }
             appWidgetManager.updateAppWidget(id, views)

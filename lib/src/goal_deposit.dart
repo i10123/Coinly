@@ -45,6 +45,7 @@ class GoalDepositSheet extends StatefulWidget {
 class _GoalDepositSheetState extends State<GoalDepositSheet> {
   final _amount = TextEditingController();
   late BudgetAccount _account;
+  String? _error;
 
   @override
   void initState() {
@@ -69,7 +70,7 @@ class _GoalDepositSheetState extends State<GoalDepositSheet> {
   void _save() {
     final value = _parseAmount(_amount.text);
     if (value == null || value <= 0) {
-      _showNotice(context, 'Введите сумму больше нуля');
+      setState(() => _error = 'Введите сумму больше нуля');
       return;
     }
     Navigator.pop(context, GoalDeposit(value, _account));
@@ -169,6 +170,7 @@ class _GoalDepositSheetState extends State<GoalDepositSheet> {
                   style: TextStyle(color: _muted, fontSize: 12, height: 1.4),
                 ),
                 const SizedBox(height: 23),
+                _SheetValidationMessage(_error),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(

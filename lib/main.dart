@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:file_picker/file_picker.dart' hide AndroidOptions;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
@@ -29,10 +30,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+part 'src/backup.dart';
 part 'src/category_details.dart';
+part 'src/coinly_sheet.dart';
+part 'src/debts.dart';
 part 'src/goal_deposit.dart';
 part 'src/home_widgets.dart';
 part 'src/insights.dart';
+part 'src/quick_expenses.dart';
 part 'src/reminders.dart';
 part 'src/transactions_page.dart';
 
@@ -53,6 +58,7 @@ Future<void> main() async {
     storage.loadLanguage(),
     storage.interfaceTourInProgress(),
     storage.lockDelay(),
+    storage.loadDarkTheme(),
   ]);
   var data = startupValues[0] as AppData?;
   var cards = startupValues[1] as List<CardDetails>?;
@@ -81,6 +87,7 @@ Future<void> main() async {
     onboardingCompleted: onboardingCompleted,
     initialLanguage: language,
     initialLockDelay: lockDelay,
+    initialDark: startupValues[8] as bool,
   ));
   unawaited(listenForHomeWidgetActions());
 }
@@ -302,25 +309,39 @@ const _englishStrings = <String, String>{
       'The number will be copied to the system clipboard and cleared after 30 seconds.',
   'Скопировать': 'Copy',
   'Номер карты скопирован': 'Card number copied',
-  'Экспортировать данные?': 'Export data?',
-  'Резервная копия не зашифрована: не отправляйте её другим людям и не сохраняйте в публичном облаке. Реквизиты карт в файл не входят.':
-      'The backup is not encrypted. Do not share it or store it in public cloud storage. Card details are not included.',
+  'Новая резервная копия': 'New backup',
+  'Пароль копии': 'Backup password',
+  'Пароль защищает данные и реквизиты карт. Он понадобится для восстановления.':
+      'The password protects your data and card details. You’ll need it to restore the backup.',
+  'Пароль неверный или файл повреждён': 'Wrong password or damaged file',
+  'Пароль': 'Password',
+  'Минимум 8 символов': 'At least 8 characters',
+  'Введите пароль': 'Enter the password',
+  'Повторите пароль': 'Repeat the password',
+  'Показать пароль': 'Show password',
+  'Скрыть пароль': 'Hide password',
+  'Пароли не совпадают': 'Passwords do not match',
+  'Создать копию': 'Create backup',
+  'Открыть копию': 'Open backup',
   'Продолжить': 'Continue',
   'Куда сохранить резервную копию?': 'Where do you want to save the backup?',
   'Резервная копия сохранена': 'Backup saved',
   'Не удалось экспортировать данные': 'Could not export data',
   'Выберите резервную копию Coinly': 'Select a Coinly backup',
   'Импортировать данные?': 'Import data?',
-  'Текущие операции, счета, категории и цели будут заменены. Реквизиты карт и PIN не изменятся.':
-      'Current transactions, accounts, categories, and goals will be replaced. Card details and PIN will not change.',
+  'Данные, реквизиты карт, настройки и PIN будут восстановлены из копии. Если в копии включён PIN, потребуется войти с ним.':
+      'Data, card details, settings, and PIN will be restored. If the backup has a PIN, use it to sign in.',
+  'Текущие операции, счета, категории, цели и шаблоны будут заменены. Реквизиты карт и PIN не изменятся.':
+      'Current transactions, accounts, categories, goals and templates will be replaced. Card details and PIN will stay the same.',
   'Импортировать': 'Import',
   'Данные импортированы': 'Data imported',
   'Файл слишком большой': 'File is too large',
   'Это не резервная копия Coinly': 'This is not a Coinly backup',
   'Не удалось прочитать файл': 'Could not read the file',
+  'Не удалось восстановить копию': 'Could not restore the backup',
   'Очистить данные приложения?': 'Clear app data?',
-  'Будут удалены операции, счета, цели и реквизиты карт. Рекомендуем сначала сделать экспорт данных.':
-      'Transactions, accounts, goals, and card details will be deleted. We recommend exporting your data first.',
+  'Будут удалены операции, счета, цели, шаблоны и реквизиты карт. Рекомендуем сначала сделать экспорт данных.':
+      'Transactions, accounts, goals, templates and card details will be deleted. We recommend exporting your data first.',
   'Подтвердите очищение': 'Confirm clearing',
   'Восстановить удалённые данные будет нельзя.':
       'Deleted data cannot be restored.',
@@ -363,12 +384,10 @@ const _englishStrings = <String, String>{
   'Нажмите ещё раз, чтобы выйти': 'Press back again to exit',
   'Данные': 'Data',
   'Экспортировать данные': 'Export data',
-  'Сохранить операции, счета, категории и цели':
-      'Save transactions, accounts, categories, and goals',
+  'Сохранить данные, карты и настройки под паролем':
+      'Save data, cards, and settings with a password',
   'Импортировать данные': 'Import data',
   'Выбрать резервную копию Coinly (.json)': 'Choose a Coinly backup (.json)',
-  'Реквизиты карт не входят в резервную копию.':
-      'Card details are not included in the backup.',
   'Поделиться операциями': 'Share transactions',
   'CSV, TXT или Markdown': 'CSV, TXT, or Markdown',
   'Не удалось поделиться операциями': 'Could not share transactions',
@@ -397,6 +416,33 @@ const _englishStrings = <String, String>{
   'Доходы': 'Income',
   'Расходы': 'Expenses',
   'Быстрые действия': 'Quick actions',
+  'Добавить шаблон': 'Add template',
+  'Редактировать шаблон': 'Edit template',
+  'Новый шаблон расхода': 'New expense template',
+  'Удалить шаблон': 'Delete template',
+  'Введите название': 'Enter a name',
+  'Выберите категорию': 'Select a category',
+  'Подтвердить': 'Confirm',
+  'Сначала создайте счёт': 'Create an account first',
+  'Долги': 'Debts',
+  'Долг': 'Debt',
+  'Мне должны': 'Owed to me',
+  'Я должен': 'I owe',
+  'Возврат': 'Repayment',
+  'Пока нет записей': 'No records yet',
+  'Остаток по долгам': 'Outstanding balance',
+  'Добавить долг': 'Add debt',
+  'Записать возврат': 'Record repayment',
+  'Имя человека': 'Person’s name',
+  'Введите имя человека': 'Enter the person’s name',
+  'Деньги уже передали': 'Money already changed hands',
+  'На какой счёт поступили': 'Received into',
+  'Долг закрыт': 'Settled',
+  'По возрастанию суммы': 'Smallest amount first',
+  'По убыванию суммы': 'Largest amount first',
+  'Возврат превышает остаток долга': 'Repayment exceeds the remaining debt',
+  'Удалить запись о долге?': 'Delete this debt record?',
+  'Удалите связанные возвраты перед этой записью': 'Delete the associated repayments first',
   'Расход': 'Expense',
   'Доход': 'Income',
   'Перевод': 'Transfer',
@@ -731,6 +777,7 @@ class CoinlyApp extends StatefulWidget {
     required this.onboardingCompleted,
     required this.initialLanguage,
     required this.initialLockDelay,
+    this.initialDark = true,
   });
 
   final AppStorage storage;
@@ -741,13 +788,14 @@ class CoinlyApp extends StatefulWidget {
   final bool onboardingCompleted;
   final AppLanguage initialLanguage;
   final Duration initialLockDelay;
+  final bool initialDark;
 
   @override
   State<CoinlyApp> createState() => _CoinlyAppState();
 }
 
 class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
-  bool _dark = true;
+  late bool _dark;
   bool _showLaunchSplash = true;
   late bool _hasPin;
   late bool _unlocked;
@@ -759,6 +807,7 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
   late Duration _lockDelay;
   DateTime? _backgroundedAt;
   var _startInterfaceTour = false;
+  var _restoreGeneration = 0;
   final _navigatorKey = GlobalKey<NavigatorState>();
 
   /// Locks the app. Sheets and pages opened above the home screen are closed
@@ -773,6 +822,7 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _hasPin = widget.hasPin;
+    _dark = widget.initialDark;
     _onboardingCompleted = widget.onboardingCompleted;
     _initialData = widget.initialData;
     _initialCards = widget.initialCards;
@@ -830,8 +880,21 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
 
   Future<bool> _unlock(String pin) async {
     final valid = await widget.storage.verifyPin(pin);
-    if (valid && mounted) setState(() => _unlocked = true);
+    if (valid && mounted) await _openStoredBudget();
     return valid;
+  }
+
+  Future<void> _openStoredBudget() async {
+    final biometrics = await widget.storage.biometricsEnabled();
+    final data = await widget.storage.loadData();
+    final cards = await widget.storage.loadCards();
+    if (!mounted) return;
+    setState(() {
+      _initialData = data ?? _initialData;
+      _initialCards = cards ?? _initialCards;
+      _unlocked = true;
+      _biometricsEnabled = biometrics;
+    });
   }
 
   Future<bool> _verifyPin(String pin) => widget.storage.verifyPin(pin);
@@ -867,7 +930,7 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
           ),
         ],
       );
-      if (authenticated && mounted) setState(() => _unlocked = true);
+      if (authenticated && mounted && !_unlocked) await _openStoredBudget();
       return authenticated;
     } on LocalAuthException {
       return false;
@@ -898,6 +961,46 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
     _appLanguageNotifier.value = language;
     setState(() => _language = language);
     await widget.storage.saveLanguage(language);
+  }
+
+  void _toggleTheme() {
+    setState(() => _dark = !_dark);
+    unawaited(widget.storage.saveDarkTheme(_dark));
+  }
+
+  Future<void> _applyRestoredBackup(AppData data, List<CardDetails> cards) async {
+    final hasPin = await widget.storage.hasPin();
+    final language = await widget.storage.loadLanguage();
+    final dark = await widget.storage.loadDarkTheme();
+    final lockDelay = await widget.storage.lockDelay();
+    final hideAmounts = await widget.storage.widgetAmountsHidden() ?? hasPin;
+    final (reminder, minutes) = await widget.storage.reminderSettings();
+    if (!mounted) return;
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    setState(() {
+      _initialData = data;
+      _initialCards = cards;
+      _language = language;
+      _appLanguage = language;
+      _appLanguageNotifier.value = language;
+      _dark = dark;
+      _lockDelay = lockDelay;
+      _hasPin = hasPin;
+      _unlocked = !hasPin;
+      _biometricsEnabled = false;
+      _backgroundedAt = null;
+      _restoreGeneration++;
+    });
+    unawaited(syncHomeWidgets(homeWidgetSnapshot(
+      transactions: data.transactions,
+      categories: data.categories,
+      balance: data.balance,
+      currency: data.currency,
+      hideAmounts: hideAmounts,
+    )));
+    unawaited(DailyReminder.reschedule(
+      enabled: reminder, minutes: minutes, transactions: data.transactions,
+    ));
   }
 
   Future<void> _completeOnboarding(bool startInterfaceTour) async {
@@ -1064,13 +1167,14 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
                   onComplete: _completeOnboarding,
                 )
               : _unlocked
-                  ? _ExitGuard(
-                      child: CoinlyHome(
+                  ? CoinlyHome(
+                      key: ValueKey(_restoreGeneration),
                       dark: _dark,
                       storage: widget.storage,
                       initialData: _initialData,
                       initialCards: _initialCards,
-                      onThemeChanged: () => setState(() => _dark = !_dark),
+                      onThemeChanged: _toggleTheme,
+                      onBackupRestored: _applyRestoredBackup,
                       hasPin: _hasPin,
                       biometricsEnabled: _biometricsEnabled,
                       onSetPin: _setPin,
@@ -1084,7 +1188,7 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
                       startInterfaceTour: _startInterfaceTour,
                       language: _language,
                       onLanguageChanged: _setLanguage,
-                    ))
+                    )
                   : PinGate(
                       hasPin: _hasPin,
                       onSetPin: _setPin,
@@ -1095,45 +1199,6 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
                     ),
     );
   }
-}
-
-class _ExitGuard extends StatefulWidget {
-  const _ExitGuard({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_ExitGuard> createState() => _ExitGuardState();
-}
-
-class _ExitGuardState extends State<_ExitGuard> {
-  DateTime? _firstBackPressAt;
-
-  void _onPopInvoked(bool didPop, Object? result) {
-    if (didPop) return;
-    final now = DateTime.now();
-    if (_firstBackPressAt != null &&
-        now.difference(_firstBackPressAt!) < const Duration(seconds: 2)) {
-      SystemNavigator.pop();
-      return;
-    }
-    _firstBackPressAt = now;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Нажмите ещё раз, чтобы выйти'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope<Object?>(
-        canPop: false,
-        onPopInvokedWithResult: _onPopInvoked,
-        child: widget.child,
-      );
 }
 
 class LaunchSplashPage extends StatelessWidget {
@@ -1221,9 +1286,39 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
+        bottomNavigationBar: SafeArea(
+          top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_working)
+                  const SizedBox(
+                    height: 52,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else ...[
+                  FilledButton.icon(
+                    onPressed: () => _finish(true),
+                    icon: const Icon(Icons.explore_rounded),
+                    label: const Text('Ознакомиться с интерфейсом'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: () => _finish(false),
+                    child: const Text('Я уже использовал это приложение'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        body: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
             child: Column(
               children: [
                 Row(
@@ -1273,30 +1368,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
-                if (_working)
-                  const SizedBox(
-                    height: 52,
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () => _finish(true),
-                      icon: const Icon(Icons.explore_rounded),
-                      label: const Text('Ознакомиться с интерфейсом'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: () => _finish(false),
-                      child: const Text('Я уже использовал это приложение'),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -1559,6 +1630,7 @@ class CoinlyHome extends StatefulWidget {
     required this.startInterfaceTour,
     required this.language,
     required this.onLanguageChanged,
+    this.onBackupRestored,
   });
   final bool dark;
   final AppStorage storage;
@@ -1578,20 +1650,22 @@ class CoinlyHome extends StatefulWidget {
   final bool startInterfaceTour;
   final AppLanguage language;
   final Future<void> Function(AppLanguage language) onLanguageChanged;
+  final Future<void> Function(AppData, List<CardDetails>)? onBackupRestored;
 
   @override
   State<CoinlyHome> createState() => _CoinlyHomeState();
 }
 
 class _CoinlyHomeState extends State<CoinlyHome> {
-  static const _maxBackupBytes = 1024 * 1024;
   int _tab = 0;
+  DateTime? _firstBackPressAt;
   late List<MoneyTransaction> _transactions;
   late double _balance;
   late List<BudgetAccount> _accounts;
   late List<FinanceCategory> _categories;
   late List<CardDetails> _cards;
   late List<SavingsGoal> _goals;
+  late List<QuickExpense> _quickExpenses;
   late String _currency;
   final _dashboardScrollController = ScrollController();
   Future<void> _saveQueue = Future.value();
@@ -1611,6 +1685,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     _categories = List.of(data.categories);
     final addedBaseCategories = _addMissingBaseCategories(_categories);
     _goals = data.goals;
+    _quickExpenses = List.of(data.quickExpenses);
     _currency = data.currency;
     _displayCurrency = _currencySymbol(_currency);
     _cards = widget.initialCards ?? [];
@@ -1817,8 +1892,10 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     if (shouldOpenAccounts == true && mounted) _changeTab(2);
   }
 
-  Future<void> _addTransaction(
-      [TransactionKind initial = TransactionKind.expense]) async {
+  Future<void> _addTransaction([
+    TransactionKind initial = TransactionKind.expense,
+    BudgetAccount? initialAccount,
+  ]) async {
     if (_accounts.isEmpty) {
       await _showCreateFirstAccountPrompt();
       return;
@@ -1830,20 +1907,151 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       builder: (_) => AddTransactionSheet(
         dark: widget.dark,
         initial: initial,
+        initialAccount: initialAccount,
         accounts: _accounts,
         categories: _categories,
       ),
     );
     final created = result?.transaction;
-    if (created == null) return;
+    if (created == null || !mounted) return;
+    await _recordTransaction(created);
+  }
+
+  Future<void> _recordTransaction(MoneyTransaction transaction) async {
     setState(() {
-      _transactions.insert(0, created);
-      _applyTransaction(created);
+      _transactions.insert(0, transaction);
+      _applyTransaction(transaction);
+    });
+    await _persist();
+  }
+
+  void _openDebts(DebtDirection direction) {
+    Navigator.of(context).push(AppPageRoute<void>(
+      builder: (_) => _DebtsPage(
+        direction: direction,
+        transactions: _transactions,
+        onAdd: _addDebtEntry,
+        onRemove: _removeDebtEntry,
+      ),
+    ));
+  }
+
+  Future<void> _addDebtEntry(BuildContext page, DebtDirection direction,
+      {String? person, bool returning = false}) async {
+    final remaining = returning
+        ? _debtGroups(_transactions, direction)[person?.toLowerCase()]?.cents
+        : null;
+    if (returning && (remaining == null || remaining <= 0)) return;
+    final entry = await _showCoinlySheet<MoneyTransaction>(
+      page,
+      (_) => _DebtForm(
+        direction: direction,
+        person: person,
+        remaining: remaining,
+        accounts: _accounts,
+      ),
+    );
+    if (!mounted || entry == null) return;
+    final debt = entry.debt!;
+    final current = _debtGroups(_transactions, direction)[debt.key];
+    if (debt.cents < 0 && (current?.cents ?? 0) + debt.cents < 0) {
+      if (page.mounted) _showNotice(page, 'Возврат превышает остаток долга');
+      return;
+    }
+    await _recordTransaction(entry);
+  }
+
+  Future<void> _removeDebtEntry(BuildContext page, MoneyTransaction entry) async {
+    final confirmed = await _confirmCoinlyAction(
+      page,
+      title: 'Удалить запись о долге?',
+      confirmLabel: 'Удалить',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
+    );
+    if (confirmed != true || !mounted || !_transactions.contains(entry)) return;
+    final debt = entry.debt;
+    if (debt != null) {
+      final group = _debtGroups(_transactions, debt.direction)[debt.key]!;
+      if (group.cents - debt.cents < 0) {
+        if (page.mounted) _showNotice(page, 'Удалите связанные возвраты перед этой записью');
+        return;
+      }
+    }
+    setState(() {
+      _transactions.remove(entry);
+      _applyTransaction(entry, reverse: true);
+    });
+    await _persist();
+  }
+
+  Future<void> _openQuickExpense({
+    QuickExpense? template,
+    bool confirm = false,
+  }) async {
+    if (_accounts.isEmpty && template == null) {
+      await _showCreateFirstAccountPrompt();
+      return;
+    }
+    final category = template == null
+        ? null
+        : _categories
+            .where((item) => item.name == template.category)
+            .firstOrNull;
+    final confirming = confirm &&
+        _accountByName(template?.account) != null &&
+        category != null;
+    final result = await _showCoinlySheet<Object>(
+      context,
+      (_) => _QuickExpenseForm(
+        template: template,
+        confirming: confirming,
+        accounts: _accounts,
+        categories: _categories,
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result == _QuickExpenseAction.edit) {
+      await _openQuickExpense(template: template);
+      return;
+    }
+    if (result == _QuickExpenseAction.delete) {
+      setState(() => _quickExpenses.remove(template));
+      await _persist();
+      return;
+    }
+    if (result is! QuickExpense) return;
+    if (confirming) {
+      final date = DateTime.now();
+      await _recordTransaction(MoneyTransaction(
+        result.name,
+        '${result.account} · ${_operationDateLabel(date)}',
+        -result.amount,
+        category.icon,
+        category.color,
+        kind: TransactionKind.expense,
+        account: result.account,
+        category: category.name,
+        date: date,
+      ));
+      return;
+    }
+    setState(() {
+      final index = template == null ? -1 : _quickExpenses.indexOf(template);
+      if (index == -1) {
+        _quickExpenses.add(result);
+      } else {
+        _quickExpenses[index] = result;
+      }
     });
     await _persist();
   }
 
   Future<void> _editTransaction(MoneyTransaction transaction) async {
+    if (transaction.kind == TransactionKind.debt) {
+      await _removeDebtEntry(context, transaction);
+      return;
+    }
     if (transaction.kind == TransactionKind.savings) {
       await _cancelGoalDeposit(transaction);
       return;
@@ -1863,21 +2071,14 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     if (result == null) return;
     if (!mounted) return;
     if (result.deleteRequested) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Удалить операцию?'),
-          content: const Text('Это действие нельзя отменить.'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Отмена')),
-            FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                style: FilledButton.styleFrom(backgroundColor: _coral),
-                child: const Text('Удалить')),
-          ],
-        ),
+      final confirmed = await _confirmCoinlyAction(
+        context,
+        title: 'Удалить операцию?',
+        description:
+            'Это действие нельзя отменить.',
+        confirmLabel: 'Удалить',
+        icon: Icons.delete_outline_rounded,
+        destructive: true,
       );
       if (confirmed != true || !mounted) return;
       setState(() {
@@ -1974,34 +2175,36 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   Future<void> _deleteAccount(BudgetAccount account) async {
     final linkedTransactions = _transactions
         .where((item) =>
-            item.account == account.name || item.fromAccount == account.name)
+            item.kind != TransactionKind.debt &&
+            (item.account == account.name || item.fromAccount == account.name))
         .toList();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Удалить счёт?'),
-        content: Text(
-          linkedTransactions.isEmpty
-              ? 'Счёт «${account.name}» будет удалён.'
-              : 'Вместе со счётом «${account.name}» будут удалены связанные операции: ${linkedTransactions.length}. Это действие нельзя отменить.',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Отмена')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: _coral),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
+    final confirmed = await _confirmCoinlyAction(
+      context,
+      title: 'Удалить счёт?',
+      description: linkedTransactions.isEmpty
+          ? 'Счёт «${account.name}» будет удалён.'
+          : 'Вместе со счётом «${account.name}» будут удалены связанные операции: ${linkedTransactions.length}. Это действие нельзя отменить.',
+      confirmLabel: 'Удалить',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
     setState(() {
       _accounts.remove(account);
+      _replaceQuickExpenseAccount(account.name, null);
       _transactions.removeWhere((item) =>
-          item.account == account.name || item.fromAccount == account.name);
+          item.kind != TransactionKind.debt &&
+          (item.account == account.name || item.fromAccount == account.name));
+      for (var index = 0; index < _transactions.length; index++) {
+        final item = _transactions[index];
+        if (item.kind == TransactionKind.debt && item.account == account.name) {
+          _transactions[index] = item.copyWith(
+            clearAccount: true,
+            amount: 0,
+            subtitle: _operationDateLabel(_dateOf(item)),
+          );
+        }
+      }
       _syncBalance();
     });
     await _persist();
@@ -2010,6 +2213,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   void _renameAccountReferences(String previousName, String updatedName) {
     if (previousName == updatedName) return;
+    _replaceQuickExpenseAccount(previousName, updatedName);
     for (var index = 0; index < _transactions.length; index++) {
       final transaction = _transactions[index];
       if (transaction.account != previousName &&
@@ -2035,11 +2239,30 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     }
   }
 
+  void _replaceQuickExpenseAccount(String previousName, String? updatedName) {
+    _quickExpenses = [
+      for (final item in _quickExpenses)
+        if (item.account == previousName)
+          QuickExpense(item.name, item.amount, updatedName, item.category)
+        else
+          item,
+    ];
+  }
+
   void _renameCategoryReferences(String previousName, String updatedName) {
     final renamed =
         renameCategoryInTransactions(_transactions, previousName, updatedName);
     // Update in place: open pages keep a reference to this list.
-    setState(() => _transactions.setAll(0, renamed));
+    setState(() {
+      _transactions.setAll(0, renamed);
+      _quickExpenses = [
+        for (final item in _quickExpenses)
+          if (item.category == previousName)
+            QuickExpense(item.name, item.amount, item.account, updatedName)
+          else
+            item,
+      ];
+    });
   }
 
   Future<void> _addCard() async {
@@ -2076,22 +2299,13 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       _showNotice(context, 'Добавьте полный номер карты в реквизитах');
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Скопировать номер карты?'),
-        content: const Text(
+    final confirmed = await _confirmCoinlyAction(
+      context,
+      title: 'Скопировать номер карты?',
+      description:
           'Номер попадёт в системный буфер обмена и будет очищен через 30 секунд.',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Отмена')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Скопировать')),
-        ],
-      ),
+      confirmLabel: 'Скопировать',
+      icon: Icons.content_copy_rounded,
     );
     if (confirmed != true) return;
     final number = card.number;
@@ -2182,24 +2396,15 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   /// Deposits into savings goals are not edited in the operation form:
   /// they can only be cancelled, returning the money to the account.
   Future<void> _cancelGoalDeposit(MoneyTransaction transaction) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Отменить пополнение цели?'),
-        content: Text(_appLanguage == AppLanguage.english
-            ? 'The amount returns to “${transaction.account ?? ''}” and is removed from the goal “${transaction.goal ?? ''}”.'
-            : 'Сумма вернётся на счёт «${transaction.account ?? ''}» и уменьшит накопленное в цели «${transaction.goal ?? ''}».'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Отмена')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: _coral),
-            child: const Text('Отменить пополнение'),
-          ),
-        ],
-      ),
+    final confirmed = await _confirmCoinlyAction(
+      context,
+      title: 'Отменить пополнение цели?',
+      description: _appLanguage == AppLanguage.english
+          ? 'The amount returns to “${transaction.account ?? ''}” and is removed from the goal “${transaction.goal ?? ''}”.'
+          : 'Сумма вернётся на счёт «${transaction.account ?? ''}» и уменьшит накопленное в цели «${transaction.goal ?? ''}».',
+      confirmLabel: 'Отменить пополнение',
+      icon: Icons.undo_rounded,
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
     setState(() {
@@ -2271,27 +2476,43 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     }
   }
 
+  void _onPopInvoked(bool didPop, Object? result) {
+    if (didPop) return;
+    if (_tab != 0) {
+      _firstBackPressAt = null;
+      setState(() => _tab = 0);
+      if (_tourActive) _activateTourStep(3);
+      return;
+    }
+    final now = DateTime.now();
+    if (_firstBackPressAt != null &&
+        now.difference(_firstBackPressAt!) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _firstBackPressAt = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Нажмите ещё раз, чтобы выйти'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
+
   Future<void> _completeInterfaceTour() async {
     if (_tourCompleting) return;
     setState(() => _tourCompleting = true);
-    final understood = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Всё понятно?'),
-        content: const Text(
-            'Тестовые данные будут удалены, и можно будет начать вести свои финансы.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Пройти заново'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Понятно'),
-          ),
-        ],
-      ),
+    final understood = await _confirmCoinlyAction(
+      context,
+      title: 'Всё понятно?',
+      description:
+          'Тестовые данные будут удалены, и можно будет начать вести свои финансы.',
+      confirmLabel: 'Понятно',
+      cancelLabel: 'Пройти заново',
+      icon: Icons.check_circle_outline_rounded,
+      dismissible: false,
     );
     if (!mounted) return;
     if (understood != true) {
@@ -2309,6 +2530,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       _accounts = empty.accounts;
       _categories = empty.categories;
       _goals = empty.goals;
+      _quickExpenses = [];
       _cards = [];
       _tab = 0;
       _tourActive = false;
@@ -2332,8 +2554,16 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         transactions: _transactions,
         accounts: _accounts,
         goals: _goals,
+        quickExpenses: _tourActive ? const [] : _quickExpenses,
+        categories: _categories,
+        onOpenDebts: _openDebts,
         scrollController: _dashboardScrollController,
         onAdd: _addTransaction,
+        onAccountTap: (account) =>
+            _addTransaction(TransactionKind.expense, account),
+        onAddQuickExpense: _openQuickExpense,
+        onRunQuickExpense: (item) =>
+            _openQuickExpense(template: item, confirm: true),
         onAddGoal: _addGoal,
         onEditGoal: _editGoal,
         onDepositGoal: _depositToGoal,
@@ -2342,7 +2572,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onSettings: _openSettings,
       ),
       TransactionsPage(
-        transactions: _transactions,
+        transactions: _transactions.where((item) => item.movesMoney).toList(),
         onAdd: _addTransaction,
         onEdit: _editTransaction,
         categories: _categories,
@@ -2371,46 +2601,50 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onEditTransaction: _editTransaction,
       ),
     ];
-    return Stack(children: [
-      Scaffold(
-        body: SafeArea(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 160),
-            switchInCurve: _motionCurve,
-            switchOutCurve: Curves.easeIn,
-            layoutBuilder: (currentChild, previousChildren) => Stack(
-              fit: StackFit.expand,
-              children: [
-                ...previousChildren,
-                if (currentChild != null) currentChild,
-              ],
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: Stack(children: [
+        Scaffold(
+          body: SafeArea(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              switchInCurve: _motionCurve,
+              switchOutCurve: Curves.easeIn,
+              layoutBuilder: (currentChild, previousChildren) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  ...previousChildren,
+                  if (currentChild != null) currentChild,
+                ],
+              ),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: RepaintBoundary(child: child),
+              ),
+              child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
             ),
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: RepaintBoundary(child: child),
-            ),
-            child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
+          ),
+          bottomNavigationBar: _NavBar(
+            index: _tab,
+            onChanged: _changeTab,
+            highlightedIndex: _tourActive && _tourStep == 3 ? 1 : null,
           ),
         ),
-        bottomNavigationBar: _NavBar(
-          index: _tab,
-          onChanged: _changeTab,
-          highlightedIndex: _tourActive && _tourStep == 3 ? 1 : null,
-        ),
-      ),
-      if (_tourActive && !_tourCompleting)
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: MediaQuery.viewPaddingOf(context).bottom + 82,
-          child: _InterfaceTourOverlay(
-            step: _tourStep,
-            ready: _tourStepReady,
-            onAdvance: _advanceTour,
+        if (_tourActive && !_tourCompleting)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: MediaQuery.viewPaddingOf(context).bottom + 82,
+            child: _InterfaceTourOverlay(
+              step: _tourStep,
+              ready: _tourStepReady,
+              onAdvance: _advanceTour,
+            ),
           ),
-        ),
-    ]);
+      ]),
+    );
   }
 
   Future<void> _openSettings() async {
@@ -2450,42 +2684,26 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         accounts: _accounts,
         categories: _categories,
         goals: _goals,
+        quickExpenses: _quickExpenses,
         currency: _currency,
       );
 
   Future<void> _exportData() async {
     try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Экспортировать данные?'),
-          content: const Text(
-            'Резервная копия не зашифрована: не отправляйте её другим людям и не сохраняйте в публичном облаке. Реквизиты карт в файл не входят.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Продолжить'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
+      final password = await _showBackupPasswordSheet(context, creating: true);
+      if (password == null || !mounted) return;
       final now = DateTime.now();
       final fileName =
           'coinly-backup-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.json';
-      final bytes = Uint8List.fromList(utf8.encode(jsonEncode({
-        'format': 'coinly_backup',
-        // Version 2 adds goal deposits; older Coinly versions would read
-        // them as expenses, so they refuse the file instead.
-        'version': 2,
+      final settings = await widget.storage.backupSettings(dark: widget.dark);
+      if (!mounted) return;
+      final bytes = await CoinlyBackup.encrypt({
         'createdAt': now.toIso8601String(),
         'data': _dataSnapshot().toJson(),
-      })));
+        'cards': _cards.map((card) => card.toJson()).toList(),
+        'settings': settings,
+      }, password);
+      if (!mounted) return;
       final target = await FilePicker.saveFile(
         dialogTitle: _tr('Куда сохранить резервную копию?'),
         fileName: fileName,
@@ -2495,6 +2713,11 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       );
       if (target != null && mounted) {
         _showNotice(context, 'Резервная копия сохранена');
+      }
+    } on FormatException catch (error) {
+      if (mounted) {
+        _showNotice(context, error.message == 'Backup is too large'
+            ? 'Файл слишком большой' : 'Не удалось экспортировать данные');
       }
     } catch (_) {
       if (mounted) _showNotice(context, 'Не удалось экспортировать данные');
@@ -2538,7 +2761,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   }
 
   String _transactionsExportText(_TransactionExportFormat format) {
-    final transactions = List<MoneyTransaction>.of(_transactions)
+    final transactions = _transactions.where((item) => item.movesMoney).toList()
       ..sort((left, right) => _dateOf(right).compareTo(_dateOf(left)));
     return switch (format) {
       _TransactionExportFormat.csv => _transactionsAsCsv(transactions),
@@ -2553,6 +2776,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         TransactionKind.expense => 'Расход',
         TransactionKind.transfer => 'Перевод',
         TransactionKind.savings => 'Накопление',
+        TransactionKind.debt => _tr('Долг'),
       };
 
   /// The user's comment: the title when it is not just the category name or
@@ -2563,6 +2787,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       TransactionKind.income => 'Доход',
       TransactionKind.transfer => 'Перевод',
       TransactionKind.savings => null,
+      TransactionKind.debt => null,
     };
     return transaction.title == defaultTitle ? '' : transaction.title;
   }
@@ -2632,47 +2857,67 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         type: FileType.custom,
         allowedExtensions: const ['json'],
       );
-      if (file == null) return;
+      if (file == null || !mounted) return;
       final bytes = await _readBackupBytes(file);
       final decoded = jsonDecode(utf8.decode(bytes));
-      if (decoded is! Map ||
-          decoded['format'] != 'coinly_backup' ||
-          !const {1, 2}.contains(decoded['version']) ||
-          decoded['data'] is! Map) {
+      if (decoded is! Map<String, dynamic> ||
+          decoded['format'] != CoinlyBackup.format ||
+          !const {1, 2, 3, CoinlyBackup.version}.contains(decoded['version'])) {
         throw const FormatException('Invalid Coinly backup');
       }
-      final dataJson = Map<String, dynamic>.from(decoded['data'] as Map);
-      if (!_isValidBackupData(dataJson)) {
+      final full = decoded['version'] == CoinlyBackup.version;
+      if (!mounted) return;
+      Map<String, dynamic>? payload = full ? null : decoded;
+      var retry = false;
+      while (payload == null) {
+        if (!mounted) return;
+        final password = await _showBackupPasswordSheet(
+          context,
+          creating: false,
+          retry: retry,
+        );
+        if (password == null || !mounted) return;
+        payload = await CoinlyBackup.decrypt(decoded, password);
+        retry = true;
+      }
+      if (!mounted) return;
+      final dataJson = payload['data'];
+      if (dataJson is! Map<String, dynamic> || !_isValidBackupData(dataJson)) {
         throw const FormatException('Invalid Coinly backup data');
       }
       final imported = AppData.fromJson(dataJson);
-      if (!mounted) return;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Импортировать данные?'),
-          content: const Text(
-            'Текущие операции, счета, категории и цели будут заменены. Реквизиты карт и PIN не изменятся.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Импортировать'),
-            ),
-          ],
-        ),
+      final settings = payload['settings'];
+      final rawCards = payload['cards'];
+      if (full && (settings is! Map<String, dynamic> ||
+          !widget.storage._validBackupSettings(settings) || !_isSafeList(rawCards))) {
+        throw const FormatException('Invalid Coinly backup settings');
+      }
+      final cards = full ? _jsonList(rawCards).map(CardDetails.fromJson).toList() : _cards;
+      final confirmed = await _confirmCoinlyAction(
+        context,
+        title: 'Импортировать данные?',
+        description: full
+            ? 'Данные, реквизиты карт, настройки и PIN будут восстановлены из копии. Если в копии включён PIN, потребуется войти с ним.'
+            : 'Текущие операции, счета, категории, цели и шаблоны будут заменены. Реквизиты карт и PIN не изменятся.',
+        confirmLabel: 'Импортировать',
+        icon: Icons.restore_rounded,
       );
       if (confirmed != true || !mounted) return;
+      if (full) {
+        final applyRestored = widget.onBackupRestored;
+        await _enqueueStorageWrite(() => widget.storage.restoreBackup(
+              imported, cards, settings as Map<String, dynamic>));
+        if (mounted) _showNotice(context, 'Данные импортированы');
+        await applyRestored?.call(imported, cards);
+        return;
+      }
       setState(() {
         _transactions = imported.transactions;
         _accounts = imported.accounts;
         _syncBalance();
         _categories = imported.categories;
         _goals = imported.goals;
+        _quickExpenses = List.of(imported.quickExpenses);
         _currency = imported.currency;
         _displayCurrency = _currencySymbol(imported.currency);
       });
@@ -2688,17 +2933,21 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         );
       }
     } catch (_) {
-      if (mounted) _showNotice(context, 'Не удалось прочитать файл');
+      if (mounted) _showNotice(context, 'Не удалось восстановить копию');
     }
   }
 
   bool _isValidBackupData(Map<String, dynamic> json) =>
       _isSafeNumber(json['balance']) &&
-      _isSafeList(json['transactions'], maxItems: 5000) &&
-      _isSafeList(json['accounts'], maxItems: 500) &&
+      _isSafeList(json['transactions']) &&
+      _jsonList(json['transactions']).every((item) =>
+          item['kind'] != 'debt' || DebtChange.tryFromJson(item) != null) &&
+      _isSafeList(json['accounts']) &&
       _hasValidAccountNames(json['accounts']) &&
-      _isSafeList(json['categories'], maxItems: 500) &&
-      _isSafeList(json['goals'], maxItems: 500);
+      _isSafeList(json['categories']) &&
+      _isSafeList(json['goals']) &&
+      (json['quickExpenses'] == null ||
+          _isSafeList(json['quickExpenses']));
 
   bool _hasValidAccountNames(Object? value) {
     if (value is! List) return false;
@@ -2717,18 +2966,16 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     return true;
   }
 
-  bool _isSafeNumber(Object? value) =>
-      value is num && value.isFinite && value.abs() <= 1000000000000;
+  bool _isSafeNumber(Object? value) => value is num && value.isFinite;
 
-  bool _isSafeList(Object? value, {required int maxItems}) =>
+  bool _isSafeList(Object? value) =>
       value is List &&
-      value.length <= maxItems &&
       value.every((entry) {
         if (entry is! Map) return false;
         return entry.values.every((value) =>
             value == null ||
             value is bool ||
-            (value is String && value.length <= 160) ||
+            value is String ||
             _isSafeNumber(value));
       });
 
@@ -2737,7 +2984,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     var length = 0;
     await for (final chunk in file.readAsByteStream()) {
       length += chunk.length;
-      if (length > _maxBackupBytes) {
+      if (length > CoinlyBackup.maxBytes) {
         throw const FormatException('Backup is too large');
       }
       chunks.add(chunk);
@@ -2760,40 +3007,24 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   }
 
   Future<void> _clearData() async {
-    final firstConfirmation = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Очистить данные приложения?'),
-        content: const Text(
-          'Будут удалены операции, счета, цели и реквизиты карт. Рекомендуем сначала сделать экспорт данных.',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Отмена')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(backgroundColor: _coral),
-              child: const Text('Продолжить')),
-        ],
-      ),
+    final firstConfirmation = await _confirmCoinlyAction(
+      context,
+      title: 'Очистить данные приложения?',
+      description:
+          'Будут удалены операции, счета, цели, шаблоны и реквизиты карт. Рекомендуем сначала сделать экспорт данных.',
+      confirmLabel: 'Продолжить',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
     );
     if (firstConfirmation != true || !mounted) return;
-    final secondConfirmation = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Подтвердите очищение'),
-        content: const Text('Восстановить удалённые данные будет нельзя.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Отмена')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(backgroundColor: _coral),
-              child: const Text('Очистить всё')),
-        ],
-      ),
+    final secondConfirmation = await _confirmCoinlyAction(
+      context,
+      title: 'Подтвердите очищение',
+      description:
+          'Восстановить удалённые данные будет нельзя.',
+      confirmLabel: 'Очистить всё',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
     );
     if (secondConfirmation != true || !mounted) return;
     final empty = AppData.empty(currency: _currency);
@@ -2803,6 +3034,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       _syncBalance();
       _categories = empty.categories;
       _goals = empty.goals;
+      _quickExpenses = [];
       _cards = [];
     });
     await _enqueueStorageWrite(() => widget.storage.clearFinancialData(empty));
@@ -3258,7 +3490,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         icon: Icons.file_upload_outlined,
                         color: _mint,
                         title: 'Экспортировать данные',
-                        subtitle: 'Сохранить операции, счета, категории и цели',
+                        subtitle:
+                            'Сохранить данные, карты и настройки под паролем',
                         onTap: _handlingBackup
                             ? () {}
                             : () => _handleBackup(widget.onExportData),
@@ -3955,7 +4188,7 @@ class PageFrame extends StatelessWidget {
     super.key,
     required this.child,
     this.controller,
-    this.padding = const EdgeInsets.fromLTRB(20, 12, 20, 110),
+    this.padding = const EdgeInsets.fromLTRB(20, 12, 20, 12),
   });
   final Widget child;
   final ScrollController? controller;
@@ -4215,8 +4448,14 @@ class DashboardPage extends StatelessWidget {
     required this.transactions,
     required this.accounts,
     required this.goals,
+    required this.quickExpenses,
+    required this.categories,
+    required this.onOpenDebts,
     required this.scrollController,
     required this.onAdd,
+    required this.onAccountTap,
+    required this.onAddQuickExpense,
+    required this.onRunQuickExpense,
     required this.onAddGoal,
     required this.onEditGoal,
     required this.onShowAll,
@@ -4228,8 +4467,14 @@ class DashboardPage extends StatelessWidget {
   final List<MoneyTransaction> transactions;
   final List<BudgetAccount> accounts;
   final List<SavingsGoal> goals;
+  final List<QuickExpense> quickExpenses;
+  final List<FinanceCategory> categories;
+  final ValueChanged<DebtDirection> onOpenDebts;
   final ScrollController scrollController;
   final ValueChanged<TransactionKind> onAdd;
+  final ValueChanged<BudgetAccount> onAccountTap;
+  final VoidCallback onAddQuickExpense;
+  final ValueChanged<QuickExpense> onRunQuickExpense;
   final VoidCallback onAddGoal;
   final ValueChanged<SavingsGoal> onEditGoal;
   final ValueChanged<SavingsGoal>? onDepositGoal;
@@ -4270,7 +4515,7 @@ class DashboardPage extends StatelessWidget {
           if (accounts.isEmpty)
             _CreateFirstAccountButton(onPressed: onShowAccounts)
           else
-            AccountsOverview(accounts: accounts),
+            AccountsOverview(accounts: accounts, onAccountTap: onAccountTap),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -4278,7 +4523,7 @@ class DashboardPage extends StatelessWidget {
                 child: MiniStat(
                   label: 'Доходы',
                   value: '+ ${_money(income)}',
-                  icon: Icons.south_west_rounded,
+                  icon: Icons.north_east_rounded,
                   color: _mint,
                 ),
               ),
@@ -4287,16 +4532,18 @@ class DashboardPage extends StatelessWidget {
                 child: MiniStat(
                   label: 'Расходы',
                   value: '− ${_money(expenses)}',
-                  icon: Icons.north_east_rounded,
+                  icon: Icons.south_west_rounded,
                   color: _coral,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 26),
-          _SectionTitle(
-            title: 'Быстрые действия',
-            action: '',
+          _QuickExpenseStrip(
+            templates: quickExpenses,
+            categories: categories,
+            onAdd: onAddQuickExpense,
+            onTap: onRunQuickExpense,
           ),
           const SizedBox(height: 12),
           Row(
@@ -4330,13 +4577,16 @@ class DashboardPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
+          _DebtDashboardCards(transactions: transactions, onOpen: onOpenDebts),
+          const SizedBox(height: 24),
           _SectionTitle(
             title: 'Последние операции',
             action: 'Все',
             onTap: onShowAll,
           ),
           const SizedBox(height: 8),
-          ...transactions.take(3).map((item) => TransactionTile(item: item)),
+          ...transactions.where((item) => item.movesMoney).take(3)
+              .map((item) => TransactionTile(item: item)),
         ],
       ),
     );
@@ -4426,7 +4676,7 @@ class _BalanceCardState extends State<BalanceCard> {
         .where((item) => _sameMonth(_dateOf(item), today))
         .toList();
     final monthNet = monthTransactions
-        .where((item) => item.kind != TransactionKind.transfer)
+        .where((item) => item.kind != TransactionKind.transfer && item.movesMoney)
         .fold<double>(0, (sum, item) => sum + item.amount);
     final hasMonthOperations = monthTransactions.isNotEmpty;
     return Container(
@@ -4818,8 +5068,13 @@ class _Pill extends StatelessWidget {
 }
 
 class AccountsOverview extends StatefulWidget {
-  const AccountsOverview({super.key, required this.accounts});
+  const AccountsOverview({
+    super.key,
+    required this.accounts,
+    required this.onAccountTap,
+  });
   final List<BudgetAccount> accounts;
+  final ValueChanged<BudgetAccount> onAccountTap;
 
   @override
   State<AccountsOverview> createState() => _AccountsOverviewState();
@@ -4869,10 +5124,14 @@ class _AccountsOverviewState extends State<AccountsOverview> {
     return Row(
       children: List.generate(count * 2 - 1, (index) {
         if (index.isOdd) return const SizedBox(width: gap);
+        final account = widget.accounts[start + index ~/ 2];
         return SizedBox(
           width: cardWidth,
-          child: _AccountOverviewCard(
-              account: widget.accounts[start + index ~/ 2]),
+          child: PressScale(
+            radius: 18,
+            onTap: () => widget.onAccountTap(account),
+            child: _AccountOverviewCard(account: account),
+          ),
         );
       }),
     );
@@ -5778,28 +6037,10 @@ class CategoriesPage extends StatefulWidget {
 
 class _CategoriesPageState extends State<CategoriesPage> {
   Future<void> _edit(FinanceCategory? category) async {
-    final controller = TextEditingController(text: category?.name ?? '');
-    final name = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-              title: Text(
-                  category == null ? 'Новая категория' : 'Название категории'),
-              content: TextField(
-                  controller: controller,
-                  autofocus: true,
-                  decoration:
-                      InputDecoration(hintText: _tr('Например, Обучение'))),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Отмена')),
-                FilledButton(
-                    onPressed: () =>
-                        Navigator.pop(context, controller.text.trim()),
-                    child: const Text('Сохранить'))
-              ],
-            ));
-    if (name == null || name.isEmpty || name == category?.name) return;
+    final name = await _showCategoryNameSheet(context, category?.name);
+    if (!mounted || name == null || name.isEmpty || name == category?.name) {
+      return;
+    }
     final duplicate = widget.categories.any((item) =>
         item != category && item.name.toLowerCase() == name.toLowerCase());
     if (duplicate) {
@@ -7088,10 +7329,10 @@ List<_BalanceHistoryPoint> _buildBalanceHistory(
       sorted.length > 7 ? sorted.sublist(sorted.length - 7) : sorted;
   final earlierDelta = sorted
       .take(sorted.length - retained.length)
-      .where((item) => item.kind != TransactionKind.transfer)
+      .where((item) => item.kind != TransactionKind.transfer && item.movesMoney)
       .fold<double>(0, (sum, item) => sum + item.amount);
   final visibleDelta = retained
-      .where((item) => item.kind != TransactionKind.transfer)
+      .where((item) => item.kind != TransactionKind.transfer && item.movesMoney)
       .fold<double>(0, (sum, item) => sum + item.amount);
   var runningBalance = currentBalance - earlierDelta - visibleDelta;
   final values = <({DateTime date, double balance})>[];
@@ -7182,11 +7423,13 @@ class AddTransactionSheet extends StatefulWidget {
       required this.initial,
       required this.accounts,
       required this.categories,
+      this.initialAccount,
       this.transaction});
   final bool dark;
   final TransactionKind initial;
   final List<BudgetAccount> accounts;
   final List<FinanceCategory> categories;
+  final BudgetAccount? initialAccount;
   final MoneyTransaction? transaction;
   @override
   State<AddTransactionSheet> createState() => _AddTransactionSheetState();
@@ -7200,21 +7443,24 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   late DateTime date;
   final amount = TextEditingController();
   final title = TextEditingController();
+  String? _error;
 
   @override
   void initState() {
     super.initState();
     final transaction = widget.transaction;
     kind = transaction?.kind ?? widget.initial;
+    final accountName = transaction?.account ?? widget.initialAccount?.name;
     account = widget.accounts.firstWhere(
-      (item) => item.name == transaction?.account,
+      (item) => item.name == accountName,
       orElse: () => widget.accounts.first,
     );
     source = widget.accounts.firstWhere(
       (item) => item.name == transaction?.fromAccount,
-      orElse: () => widget.accounts.length > 1
-          ? widget.accounts[1]
-          : widget.accounts.first,
+      orElse: () => widget.accounts.firstWhere(
+        (item) => item != account,
+        orElse: () => account,
+      ),
     );
     category = widget.categories.firstWhere(
       (item) => item.name == transaction?.categoryName,
@@ -7398,6 +7644,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       selected: account,
                       onChanged: (item) => setState(() => account = item)),
                 const SizedBox(height: 23),
+                _SheetValidationMessage(_error),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
@@ -7406,7 +7653,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                         amount.text.replaceAll(',', '.'),
                       );
                       if (value == null || value == 0) {
-                        _showNotice(context, 'Введите сумму операции');
+                        setState(() => _error = 'Введите сумму операции');
                         return;
                       }
                       Navigator.pop(
@@ -7555,28 +7802,8 @@ class CategoryManagerSheet extends StatefulWidget {
 
 class _CategoryManagerSheetState extends State<CategoryManagerSheet> {
   Future<void> _edit(FinanceCategory? item) async {
-    final controller = TextEditingController(text: item?.name ?? '');
-    final result = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-              title:
-                  Text(item == null ? 'Новая категория' : 'Название категории'),
-              content: TextField(
-                  controller: controller,
-                  autofocus: true,
-                  decoration:
-                      InputDecoration(hintText: _tr('Например, Обучение'))),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Отмена')),
-                FilledButton(
-                    onPressed: () =>
-                        Navigator.pop(context, controller.text.trim()),
-                    child: const Text('Сохранить'))
-              ],
-            ));
-    if (result == null || result.isEmpty) return;
+    final result = await _showCategoryNameSheet(context, item?.name);
+    if (!mounted || result == null || result.isEmpty) return;
     setState(() {
       if (item == null) {
         widget.categories
@@ -7665,6 +7892,7 @@ class EditAccountSheet extends StatefulWidget {
 class _EditAccountSheetState extends State<EditAccountSheet> {
   late final TextEditingController name;
   late final TextEditingController balance;
+  String? _error;
 
   @override
   void initState() {
@@ -7726,6 +7954,7 @@ class _EditAccountSheetState extends State<EditAccountSheet> {
                     labelText: _tr('Баланс'),
                     suffixIcon: const _CurrencyInputSuffix())),
             const SizedBox(height: 22),
+            _SheetValidationMessage(_error),
             SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -7734,18 +7963,18 @@ class _EditAccountSheetState extends State<EditAccountSheet> {
                           double.tryParse(balance.text.replaceAll(',', '.'));
                       final updatedName = name.text.trim();
                       if (updatedName.isEmpty) {
-                        _showNotice(context, 'Введите название счёта');
+                        setState(() => _error = 'Введите название счёта');
                         return;
                       }
                       final duplicate = widget.existingNames.any((item) =>
                           item != widget.account.name &&
                           item.toLowerCase() == updatedName.toLowerCase());
                       if (duplicate) {
-                        _showNotice(context, 'Счёт с таким названием уже есть');
+                        setState(() => _error = 'Счёт с таким названием уже есть');
                         return;
                       }
                       if (value == null || !value.isFinite) {
-                        _showNotice(context, 'Введите корректную сумму');
+                        setState(() => _error = 'Введите корректную сумму');
                         return;
                       }
                       Navigator.pop(
@@ -7781,6 +8010,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
   final name = TextEditingController();
   final balance = TextEditingController();
   String type = 'Карта';
+  String? _error;
   @override
   void dispose() {
     name.dispose();
@@ -7839,6 +8069,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                     labelText: _tr('Текущий баланс'),
                     suffixIcon: const _CurrencyInputSuffix())),
             const SizedBox(height: 22),
+            _SheetValidationMessage(_error),
             SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -7847,18 +8078,18 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                           double.tryParse(balance.text.replaceAll(',', '.')) ??
                               0;
                       if (name.text.trim().isEmpty) {
-                        _showNotice(context, 'Введите название счёта');
+                        setState(() => _error = 'Введите название счёта');
                         return;
                       }
                       final accountName = name.text.trim();
                       if (accountName.length > 60) {
-                        _showNotice(context, 'Название счёта слишком длинное');
+                        setState(() => _error = 'Название счёта слишком длинное');
                         return;
                       }
                       final duplicate = widget.existingNames.any((item) =>
                           item.toLowerCase() == accountName.toLowerCase());
                       if (duplicate) {
-                        _showNotice(context, 'Счёт с таким названием уже есть');
+                        setState(() => _error = 'Счёт с таким названием уже есть');
                         return;
                       }
                       final icon = type == 'Карта'
@@ -7896,6 +8127,7 @@ class _SavingsGoalSheetState extends State<SavingsGoalSheet> {
   late final TextEditingController name;
   late final TextEditingController target;
   late final TextEditingController saved;
+  String? _error;
 
   @override
   void initState() {
@@ -7930,15 +8162,15 @@ class _SavingsGoalSheetState extends State<SavingsGoalSheet> {
     final goalTarget = _amount(target);
     final goalSaved = _amount(saved) ?? 0;
     if (trimmedName.isEmpty) {
-      _showNotice(context, 'Введите название цели');
+      setState(() => _error = 'Введите название цели');
       return;
     }
     if (goalTarget == null || goalTarget <= 0) {
-      _showNotice(context, 'Введите сумму цели больше нуля');
+      setState(() => _error = 'Введите сумму цели больше нуля');
       return;
     }
     if (goalSaved < 0) {
-      _showNotice(context, 'Накоплено не может быть отрицательным');
+      setState(() => _error = 'Накоплено не может быть отрицательным');
       return;
     }
     Navigator.pop(
@@ -8022,6 +8254,7 @@ class _SavingsGoalSheetState extends State<SavingsGoalSheet> {
                   ),
                 ),
                 const SizedBox(height: 22),
+                _SheetValidationMessage(_error),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
@@ -8219,7 +8452,8 @@ class MoneyTransaction {
       this.fromAccount,
       this.date,
       this.category,
-      this.goal});
+      this.goal,
+      this.debt});
   final String title, subtitle;
   final double amount;
   final IconData icon;
@@ -8234,6 +8468,9 @@ class MoneyTransaction {
 
   /// Savings goal that received a [TransactionKind.savings] deposit.
   final String? goal;
+  final DebtChange? debt;
+
+  bool get movesMoney => kind != TransactionKind.debt || account != null;
 
   /// The category an expense belongs to, or null for other kinds.
   String? get categoryName =>
@@ -8246,6 +8483,7 @@ class MoneyTransaction {
     IconData? icon,
     Color? color,
     String? account,
+    bool clearAccount = false,
     String? fromAccount,
     DateTime? date,
     String? category,
@@ -8258,11 +8496,12 @@ class MoneyTransaction {
         icon ?? this.icon,
         color ?? this.color,
         kind: kind,
-        account: account ?? this.account,
+        account: clearAccount ? null : account ?? this.account,
         fromAccount: fromAccount ?? this.fromAccount,
         date: date ?? this.date,
         category: category ?? this.category,
         goal: goal ?? this.goal,
+        debt: debt,
       );
 
   Map<String, dynamic> toJson() => {
@@ -8277,6 +8516,7 @@ class MoneyTransaction {
         'date': date?.toIso8601String(),
         if (category != null) 'category': category,
         if (goal != null) 'goal': goal,
+        ...?debt?.toJson(),
       };
 
   factory MoneyTransaction.fromJson(Map<String, dynamic> json) {
@@ -8298,6 +8538,7 @@ class MoneyTransaction {
       date: DateTime.tryParse(json['date'] as String? ?? ''),
       category: _nonEmptyString(json['category']),
       goal: _nonEmptyString(json['goal']),
+      debt: kind == TransactionKind.debt ? DebtChange.tryFromJson(json) : null,
     );
   }
 }
@@ -8307,7 +8548,7 @@ String? _nonEmptyString(Object? value) =>
 
 /// [savings] moves money from an account into a savings goal: the account
 /// balance decreases, but it is neither an expense nor an income.
-enum TransactionKind { expense, income, transfer, savings }
+enum TransactionKind { expense, income, transfer, savings, debt }
 
 enum _TransactionExportFormat {
   csv('CSV', 'csv', 'text/csv'),
@@ -8426,6 +8667,7 @@ class CardDetails {
 
 class AppStorage {
   static const _languageKey = 'coinly_interface_language_v1';
+  static const _darkThemeKey = 'coinly_dark_theme_v1';
   static const _dataKey = 'coinly_data_v2';
   static const _legacyDataKey = 'coinly_data_v1';
   static const _cardsKey = 'coinly_card_details_v3';
@@ -8438,6 +8680,7 @@ class AppStorage {
   static const _pinHashKey = 'coinly_pin_hash_v1';
   static const _pinSaltKey = 'coinly_pin_salt_v1';
   static const _biometricsKey = 'coinly_biometrics_enabled_v1';
+  static const _biometricsAfterPin = 'after_pin';
   static const _lockDelaySecondsKey = 'coinly_lock_delay_seconds_v1';
   static const _failedPinAttemptsKey = 'coinly_failed_pin_attempts_v1';
   static const _pinLockUntilKey = 'coinly_pin_lock_until_v1';
@@ -8449,6 +8692,20 @@ class AppStorage {
   );
 
   static const _widgetHideAmountsKey = 'coinly_widget_hide_amounts_v1';
+
+  Future<bool> loadDarkTheme() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      return preferences.getBool(_darkThemeKey) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> saveDarkTheme(bool dark) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_darkThemeKey, dark);
+  }
 
   /// Null until the user chooses; the app then hides amounts when a PIN is set.
   Future<bool?> widgetAmountsHidden() async {
@@ -8579,6 +8836,65 @@ class AppStorage {
     await _finishFinancialClear(marker);
   }
 
+  Future<Map<String, dynamic>> backupSettings({required bool dark}) async {
+    final pinCredential = await _secure.read(key: _pinCredentialKey);
+    final biometrics = await _secure.read(key: _biometricsKey);
+    if (pinCredential == null && await hasPin()) {
+      throw const FormatException('PIN credential could not be backed up');
+    }
+    final (reminder, minutes) = await reminderSettings();
+    final settings = <String, dynamic>{
+      'language': (await loadLanguage()).name,
+      'dark': dark,
+      'widgetAmountsHidden': await widgetAmountsHidden(),
+      'reminderEnabled': reminder,
+      'reminderMinutes': minutes,
+      'lockDelaySeconds': (await lockDelay()).inSeconds,
+      'pinCredential': pinCredential,
+      'biometricsEnabled': pinCredential != null &&
+          (biometrics == 'true' || biometrics == _biometricsAfterPin),
+    };
+    if (!_validBackupSettings(settings)) {
+      throw const FormatException('Invalid Coinly backup settings');
+    }
+    return settings;
+  }
+
+  bool _validBackupSettings(Map<String, dynamic> settings) {
+    final minutes = settings['reminderMinutes'];
+    final pin = settings['pinCredential'];
+    final hidden = settings['widgetAmountsHidden'];
+    if (!AppLanguage.values.any((language) => language.name == settings['language']) ||
+        settings['dark'] is! bool || (hidden != null && hidden is! bool) ||
+        settings['reminderEnabled'] is! bool || minutes is! int ||
+        minutes < 0 || minutes >= 24 * 60 ||
+        !_lockDelayOptions.any((delay) => delay.inSeconds == settings['lockDelaySeconds']) ||
+        settings['biometricsEnabled'] is! bool) {
+      return false;
+    }
+    if (pin == null) return settings['biometricsEnabled'] == false;
+    if (pin is! String || pin.length > 200) return false;
+    final credential = _decodePinCredential(pin);
+    final key = RegExp(r'^[A-Za-z0-9_-]{43}=$');
+    return credential != null && key.hasMatch(credential['salt']!) &&
+        key.hasMatch(credential['hash']!.substring(3));
+  }
+
+  Future<void> restoreBackup(AppData data, List<CardDetails> cards,
+      Map<String, dynamic> settings) async {
+    if (!_validBackupSettings(settings)) {
+      throw const FormatException('Invalid Coinly backup settings');
+    }
+    // Keep an encrypted recovery marker until every part is restored.
+    final marker = jsonEncode({
+      'data': data.toJson(),
+      'cards': cards.map((card) => card.toJson()).toList(),
+      'settings': settings,
+    });
+    await _secure.write(key: _financialClearMarkerKey, value: marker);
+    await _finishFinancialClear(marker);
+  }
+
   Future<void> recoverPendingFinancialClear() async {
     try {
       final marker = await _secure.read(key: _financialClearMarkerKey);
@@ -8638,7 +8954,34 @@ class AppStorage {
     await preferences.remove(_legacyDataKey);
     await _secure.delete(key: _previousCardsKey);
     await _secure.delete(key: _legacyCardsKey);
+    if (payload['settings'] case final Map<String, dynamic> settings) {
+      await _restoreBackupSettings(settings, preferences);
+    }
     await _secure.delete(key: _financialClearMarkerKey);
+  }
+
+  Future<void> _restoreBackupSettings(Map<String, dynamic> settings,
+      SharedPreferences preferences) async {
+    await saveLanguage(AppLanguage.values.firstWhere(
+        (language) => language.name == settings['language']));
+    await saveDarkTheme(settings['dark'] as bool);
+    final widgetVisibility = settings['widgetAmountsHidden'];
+    if (widgetVisibility is bool) {
+      await setWidgetAmountsHidden(widgetVisibility);
+    } else {
+      await preferences.remove(_widgetHideAmountsKey);
+    }
+    await saveReminderSettings(settings['reminderEnabled'] as bool,
+        settings['reminderMinutes'] as int);
+    await setLockDelay(Duration(seconds: settings['lockDelaySeconds'] as int));
+    await clearPin();
+    if (settings['pinCredential'] case final String pin) {
+      await _secure.write(key: _pinCredentialKey, value: pin);
+      if (settings['biometricsEnabled'] == true) {
+        await _secure.write(key: _biometricsKey, value: _biometricsAfterPin);
+      }
+    }
+    await completeInterfaceTour();
   }
 
   Future<bool> hasPin() async {
@@ -8770,6 +9113,9 @@ class AppStorage {
       } else {
         await _clearFailedPinAttempts();
       }
+      if (await _secure.read(key: _biometricsKey) == _biometricsAfterPin) {
+        await setBiometricsEnabled(true);
+      }
       return true;
     } catch (_) {
       return false;
@@ -8877,6 +9223,7 @@ class AppData {
     required this.categories,
     required this.goals,
     required this.currency,
+    this.quickExpenses = const [],
   });
 
   final List<MoneyTransaction> transactions;
@@ -8885,6 +9232,7 @@ class AppData {
   final List<FinanceCategory> categories;
   final List<SavingsGoal> goals;
   final String currency;
+  final List<QuickExpense> quickExpenses;
 
   factory AppData.defaults() => AppData(
         transactions: [
@@ -9120,6 +9468,7 @@ class AppData {
         'accounts': accounts.map((item) => item.toJson()).toList(),
         'categories': categories.map((item) => item.toJson()).toList(),
         'goals': goals.map((item) => item.toJson()).toList(),
+        'quickExpenses': quickExpenses.map((item) => item.toJson()).toList(),
         'currency': currency,
       };
 
@@ -9138,6 +9487,10 @@ class AppData {
           _jsonList(json['accounts']).map(BudgetAccount.fromJson).toList(),
       categories: categories,
       goals: _jsonList(json['goals']).map(SavingsGoal.fromJson).toList(),
+      quickExpenses: _jsonList(json['quickExpenses'])
+          .map(QuickExpense.tryFromJson)
+          .whereType<QuickExpense>()
+          .toList(),
       currency: _supportedCurrencies.contains(json['currency'])
           ? json['currency'] as String
           : 'BYN',
@@ -9501,9 +9854,6 @@ void _showNotice(
   String? actionLabel,
   VoidCallback? onAction,
 }) {
-  final media = MediaQuery.of(context);
-  // Keep notices above the bottom navigation rather than under the status bar.
-  final bottomMargin = media.padding.bottom + 94;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
@@ -9512,6 +9862,6 @@ void _showNotice(
           ? null
           : SnackBarAction(label: actionLabel, onPressed: onAction),
       behavior: SnackBarBehavior.floating,
-      margin: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
     ));
 }

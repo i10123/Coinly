@@ -2,7 +2,7 @@
 <resources>
     <string name="widget_balance_label">Coinly · Баланс</string>
     <string name="widget_balance_title">Общий баланс</string>
-    <string name="widget_balance_description">Общий баланс, доходы и расходы за месяц</string>
+    <string name="widget_balance_description">Общий остаток на счетах</string>
     <string name="widget_quick_add_label">Coinly · Быстрое добавление</string>
     <string name="widget_quick_add_description">Расход, доход или перевод в одно касание</string>
     <string name="widget_action_expense">Расход</string>
