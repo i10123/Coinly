@@ -1,90 +1,65 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
+    android:clipToOutline="true"
     android:orientation="horizontal"
-    android:padding="6dp">
+    android:padding="5dp">
 
     <LinearLayout
         android:id="@+id/widget_expense_button"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_margin="4dp"
-        android:layout_weight="1"
-        android:background="@drawable/widget_button_background"
-        android:gravity="center"
-        android:orientation="vertical">
+        style="@style/WidgetCoinly.Action"
+        android:background="@drawable/widget_expense_button_background">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="−"
-            android:textColor="#FFFF887A"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+        <ImageView
+            android:layout_width="19dp"
+            android:layout_height="19dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_ic_expense" />
 
         <TextView
             android:id="@+id/widget_expense_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="#FFF7F4EE"
-            android:textSize="12sp" />
+            style="@style/WidgetCoinly.ActionLabel"
+            android:text="@string/widget_action_expense"
+            android:textColor="@color/widget_expense_ink" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/widget_income_button"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_margin="4dp"
-        android:layout_weight="1"
-        android:background="@drawable/widget_button_background"
-        android:gravity="center"
-        android:orientation="vertical">
+        style="@style/WidgetCoinly.Action"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/widget_income_button_background">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="+"
-            android:textColor="#FF6BD2B0"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+        <ImageView
+            android:layout_width="19dp"
+            android:layout_height="19dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_ic_income" />
 
         <TextView
             android:id="@+id/widget_income_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="#FFF7F4EE"
-            android:textSize="12sp" />
+            style="@style/WidgetCoinly.ActionLabel"
+            android:text="@string/widget_action_income"
+            android:textColor="@color/widget_income_ink" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/widget_transfer_button"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_margin="4dp"
-        android:layout_weight="1"
-        android:background="@drawable/widget_button_background"
-        android:gravity="center"
-        android:orientation="vertical">
+        style="@style/WidgetCoinly.Action"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/widget_transfer_button_background">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="⇄"
-            android:textColor="#FFF2B84B"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+        <ImageView
+            android:layout_width="19dp"
+            android:layout_height="19dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_ic_transfer" />
 
         <TextView
             android:id="@+id/widget_transfer_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="#FFF7F4EE"
-            android:textSize="12sp" />
+            style="@style/WidgetCoinly.ActionLabel"
+            android:text="@string/widget_action_transfer"
+            android:textColor="@color/widget_transfer_ink" />
     </LinearLayout>
 </LinearLayout>

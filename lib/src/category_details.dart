@@ -59,47 +59,52 @@ class CategorySpendingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final share = total <= 0 ? 0.0 : category.amount / total * 100;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: _Card(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: category.color.withValues(alpha: .15),
-              borderRadius: BorderRadius.circular(14),
+    return Material(
+      color: colors.surface,
+      shape: _panelShape(context),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            _OptionIcon(icon: category.icon, color: category.color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(category.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${_operationsCountLabel(category.count)} · ${_percentLabel(share)}',
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
-            child: Icon(category.icon, color: category.color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(category.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 3),
-                Text(
-                  '${_operationsCountLabel(category.count)} · ${_percentLabel(share)}',
-                  style: const TextStyle(color: _muted, fontSize: 12),
+            const SizedBox(width: 8),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: MoneyText(
+                  _money(category.amount),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          MoneyText(
-            _money(category.amount),
-            textAlign: TextAlign.right,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          const Icon(Icons.chevron_right_rounded, color: _muted),
-        ]),
+            Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+          ]),
+        ),
       ),
     );
   }
@@ -136,42 +141,44 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
     if (mounted) setState(() {});
   }
 
-  String _comparison(double total, double previous) {
+  String _comparison(double? change) {
     final english = _appLanguage == AppLanguage.english;
     final previousLabel = previousPeriodLabel(widget.period);
-    final change = percentChange(total, previous);
     if (change == null) {
       return english
           ? 'No spending in $previousLabel'
           : 'За $previousLabel трат не было';
     }
-    final rounded = change.abs().round();
-    if (rounded == 0) {
+    if (change == 0) {
       return english
           ? 'Same as $previousLabel'
           : 'Столько же, сколько за $previousLabel';
     }
+    final percentage = _percentLabel(change.abs());
     if (change > 0) {
       return english
-          ? '$rounded% more than $previousLabel'
-          : 'На $rounded% больше, чем за $previousLabel';
+          ? '$percentage more than $previousLabel'
+          : 'На $percentage больше, чем за $previousLabel';
     }
     return english
-        ? '$rounded% less than $previousLabel'
-        : 'На $rounded% меньше, чем за $previousLabel';
+        ? '$percentage less than $previousLabel'
+        : 'На $percentage меньше, чем за $previousLabel';
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final muted = colors.onSurfaceVariant;
+    final accent = _accentFor(context, widget.color);
     final range = widget.range;
     final previousRange = previousAnalyticsRange(widget.period, range);
-    final operations = widget.transactions
-        .where((item) =>
-            item.kind == TransactionKind.expense &&
-            item.categoryName == widget.name &&
-            range.contains(_dateOf(item)))
-        .toList()
-      ..sort((left, right) => _dateOf(right).compareTo(_dateOf(left)));
+    final operations = _transactionsNewestFirst(
+      widget.transactions.where((item) =>
+          item.kind == TransactionKind.expense &&
+          item.categoryName == widget.name &&
+          range.contains(_dateOf(item))),
+    );
     final total =
         operations.fold<double>(0, (sum, item) => sum + item.amount.abs());
     final previous =
@@ -184,69 +191,63 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
     final share = allExpenses <= 0 ? 0.0 : total / allExpenses;
     final average = operations.isEmpty ? 0.0 : total / operations.length;
     final change = percentChange(total, previous);
-    final comparisonColor = change == null || change.abs().round() == 0
-        ? _muted
-        : change > 0
-            ? _coral
-            : _mint;
+    final comparisonColor = change == null || change == 0
+        ? muted
+        : _accentFor(context, change > 0 ? _coral : _mint);
 
     return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        backgroundColor: theme.scaffoldBackgroundColor,
+        scrolledUnderElevation: 0,
+      ),
       body: SafeArea(
+        top: false,
         child: PageFrame(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: widget.color.withValues(alpha: .15),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(widget.icon, color: widget.color),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    widget.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.only(left: 4),
                 child: Text(
                   analyticsPeriodTitle(widget.period, range),
-                  style: const TextStyle(color: _muted),
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
                 ),
               ),
-              const SizedBox(height: 20),
-              _Card(
-                padding: const EdgeInsets.all(19),
+              const SizedBox(height: 10),
+              _SummaryCard(
+                accent: accent,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Потрачено',
-                        style: TextStyle(color: _muted, fontSize: 12)),
-                    const SizedBox(height: 7),
-                    MoneyText(
-                      _money(total),
-                      style: const TextStyle(
-                          fontSize: 28, fontWeight: FontWeight.w800),
-                    ),
+                    Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Потрачено',
+                                style: theme.textTheme.labelLarge
+                                    ?.copyWith(color: accent)),
+                            const SizedBox(height: 5),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: MoneyText(
+                                _money(total),
+                                style: theme.textTheme.headlineLarge
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _OptionIcon(icon: widget.icon, color: accent),
+                    ]),
                     const SizedBox(height: 8),
                     Text(
-                      _comparison(total, previous),
+                      _comparison(change),
                       style: TextStyle(
                           color: comparisonColor,
                           fontSize: 12,
@@ -256,7 +257,7 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
                       const SizedBox(height: 3),
                       MoneyText(
                         '${_appLanguage == AppLanguage.english ? 'Previous period' : 'Прошлый период'}: ${_money(previous)}',
-                        style: const TextStyle(color: _muted, fontSize: 12),
+                        style: TextStyle(color: muted, fontSize: 12),
                       ),
                     ],
                   ],
@@ -269,8 +270,8 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Операций',
-                            style: TextStyle(color: _muted, fontSize: 12)),
+                        Text('Операций',
+                            style: TextStyle(color: muted, fontSize: 12)),
                         const SizedBox(height: 7),
                         Text('${operations.length}',
                             style: const TextStyle(
@@ -285,8 +286,8 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Средний чек',
-                            style: TextStyle(color: _muted, fontSize: 12)),
+                        Text('Средний чек',
+                            style: TextStyle(color: muted, fontSize: 12)),
                         const SizedBox(height: 7),
                         FittedBox(
                           fit: BoxFit.scaleDown,
@@ -316,32 +317,24 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
                       Text(
                         _percentLabel(share * 100),
                         style: TextStyle(
-                            color: widget.color, fontWeight: FontWeight.w800),
+                            color: accent, fontWeight: FontWeight.w800),
                       ),
                     ]),
                     const SizedBox(height: 12),
                     BudgetBar(
-                        value: share.clamp(0, 1).toDouble(),
-                        color: widget.color),
+                        value: share.clamp(0, 1).toDouble(), color: accent),
                   ],
                 ),
               ),
               const SizedBox(height: 26),
-              const Text(
-                'История операций',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 5),
+              const _SectionTitle(title: 'История операций', action: ''),
+              const SizedBox(height: 10),
               if (operations.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 22),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 22),
                   child: Center(
                     child: Text('Нет операций за этот период',
-                        style: TextStyle(color: _muted)),
+                        style: TextStyle(color: muted)),
                   ),
                 )
               else

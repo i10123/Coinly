@@ -1,0 +1,11 @@
+{
+  "gitignore": true,
+  "excludes": [
+    "codex-security-kit/",
+    "to_delete/",
+    "**/GeneratedPluginRegistrant.*",
+    "**/Assets.xcassets/AppIcon.appiconset/**",
+    "**/Assets.xcassets/LaunchImage.imageset/*.png",
+    "**/res/mipmap-*/**"
+  ]
+}

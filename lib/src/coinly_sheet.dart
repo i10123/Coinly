@@ -13,16 +13,16 @@ Future<T?> _showCoinlySheet<T>(
       isDismissible: dismissible,
       enableDrag: dismissible,
       showDragHandle: dismissible,
-      sheetAnimationStyle: animationStyle,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : animationStyle,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 560),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       clipBehavior: Clip.antiAlias,
-      backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? _surface
-          : Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (context) {
         final animateKeyboard = smoothKeyboard &&
             Theme.of(context).platform == TargetPlatform.android &&
@@ -36,7 +36,7 @@ Future<T?> _showCoinlySheet<T>(
                 maxHeight: MediaQuery.sizeOf(context).height * .8),
             child: SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              padding: EdgeInsets.fromLTRB(20, dismissible ? 0 : 14, 20, 20),
               child: builder(context),
             ),
           ),
@@ -207,10 +207,8 @@ class _SheetOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? _surfaceHigh
-            : const Color(0xFFF2F4F7),
-        borderRadius: BorderRadius.circular(16),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        shape: _panelShape(context, radius: 16),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           onTap: onTap,
@@ -233,15 +231,18 @@ class _OptionIcon extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .16),
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: Icon(icon, size: 19, color: color),
-      );
+  Widget build(BuildContext context) {
+    final accent = _accentFor(context, color);
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .16),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, size: 19, color: accent),
+    );
+  }
 }
 
 Future<BudgetAccount?> _pickCoinlyAccount(
@@ -268,7 +269,8 @@ Future<BudgetAccount?> _pickCoinlyAccount(
                     icon: account.icon,
                     color: account.color,
                     trailing: account == selected
-                        ? const Icon(Icons.check_circle_rounded, color: _amber)
+                        ? Icon(Icons.check_circle_rounded,
+                            color: Theme.of(context).colorScheme.primary)
                         : const SizedBox.shrink(),
                     onTap: () => Navigator.pop(context, account),
                   ),
@@ -310,24 +312,21 @@ class _SheetPrimaryButton extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: color,
-            foregroundColor: _navy,
-            minimumSize: const Size.fromHeight(52),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-          onPressed: onPressed,
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: _navy,
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final accent =
+        color == _amber ? colors.primary : _accentFor(context, color);
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: _onAccent(accent),
+          minimumSize: const Size.fromHeight(48),
         ),
-      );
+        onPressed: onPressed,
+        child: Text(label),
+      ),
+    );
+  }
 }

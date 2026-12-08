@@ -119,11 +119,10 @@ class _DebtDashboardCards extends StatelessWidget {
         .values
         .where((group) => group.cents > 0);
     final total = active.fold<int>(0, (sum, group) => sum + group.cents);
+    final colors = Theme.of(context).colorScheme;
     return Material(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? _surfaceHigh
-          : const Color(0xFFF2F4F7),
-      borderRadius: BorderRadius.circular(18),
+      color: colors.surface,
+      shape: _panelShape(context),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => onOpen(direction),
@@ -135,8 +134,8 @@ class _DebtDashboardCards extends StatelessWidget {
               Row(children: [
                 _OptionIcon(icon: direction.icon, color: direction.color),
                 const Spacer(),
-                const Icon(Icons.chevron_right_rounded,
-                    size: 19, color: _muted),
+                Icon(Icons.chevron_right_rounded,
+                    size: 19, color: colors.onSurfaceVariant),
               ]),
               const SizedBox(height: 10),
               Text(direction.label,
@@ -200,9 +199,10 @@ class _DebtsPageState extends State<_DebtsPage> {
         final settled =
             (left.cents <= 0 ? 1 : 0).compareTo(right.cents <= 0 ? 1 : 0);
         if (settled != 0) return settled;
-        return _ascending
+        final byAmount = _ascending
             ? left.cents.compareTo(right.cents)
             : right.cents.compareTo(left.cents);
+        return byAmount == 0 ? left.person.compareTo(right.person) : byAmount;
       });
     final total =
         groups.fold<int>(0, (sum, group) => sum + math.max(0, group.cents));
@@ -253,22 +253,9 @@ class _DebtsPageState extends State<_DebtsPage> {
 
   Widget _overview(int total) {
     final theme = Theme.of(context);
-    final surface = theme.colorScheme.surface;
     final accent = _accent;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(accent.withValues(alpha: .16), surface),
-            surface
-          ],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: accent.withValues(alpha: .25)),
-      ),
+    return _SummaryCard(
+      accent: accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -307,12 +294,7 @@ class _DebtsPageState extends State<_DebtsPage> {
             label: const Text('Добавить долг'),
             style: FilledButton.styleFrom(
               backgroundColor: accent,
-              foregroundColor:
-                  theme.brightness == Brightness.dark ? _navy : Colors.white,
-              minimumSize: const Size.fromHeight(44),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13)),
+              foregroundColor: _onAccent(accent),
             ),
           ),
         ],
@@ -324,22 +306,20 @@ class _DebtsPageState extends State<_DebtsPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final accent = _accent;
-    final entries = group.entries
-      ..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
+    final entries = _transactionsNewestFirst(group.entries);
+    final groupKey = group.person.trim().toLowerCase();
     return Padding(
+      key: ValueKey(groupKey),
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .5)),
-        ),
+        shape: _panelShape(context),
         clipBehavior: Clip.antiAlias,
         child: ExpansionTile(
           tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           shape: const RoundedRectangleBorder(),
           collapsedShape: const RoundedRectangleBorder(),
-          key: PageStorageKey(group.person.toLowerCase()),
+          key: PageStorageKey(groupKey),
           iconColor: accent,
           collapsedIconColor: colors.onSurfaceVariant,
           leading:
@@ -422,12 +402,8 @@ class _DebtsPageState extends State<_DebtsPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final repaid = debt.cents < 0;
-    final entryColor = repaid
-        ? (theme.brightness == Brightness.dark
-            ? _mint
-            : const Color(0xFF176B58))
-        : colors.onSurface;
-    final date = _debtDateLabel(_dateOf(entry));
+    final entryColor = repaid ? colors.secondary : colors.onSurface;
+    final date = _debtDateLabel(_dateOf(entry).toLocal());
     final caption =
         [date, if (entry.account != null) entry.account!].join(' · ');
     return Padding(
@@ -524,12 +500,12 @@ class _DebtFormState extends State<_DebtForm> {
 
   void _save() {
     final person = widget.person ?? _person.text.trim();
-    final amount = double.tryParse(_amount.text.replaceAll(',', '.'));
+    final amount = _parseAmount(_amount.text);
     if (person.isEmpty) {
       setState(() => _error = 'Введите имя человека');
       return;
     }
-    if (amount == null || amount <= 0) {
+    if (amount == null || !amount.isFinite || amount <= 0) {
       setState(() => _error = 'Введите сумму операции');
       return;
     }
@@ -554,18 +530,23 @@ class _DebtFormState extends State<_DebtForm> {
     final action = _returning ? 'Записать возврат' : 'Добавить долг';
     final incoming =
         (widget.direction == DebtDirection.receivable) == _returning;
+    final colors = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(action, style: Theme.of(context).textTheme.titleLarge),
+        _SheetHeading(
+          title: action,
+          icon: widget.direction.icon,
+          color: widget.direction.color,
+        ),
         if (widget.person != null) ...[
           const SizedBox(height: 4),
           material.Text(widget.person!),
         ],
         if (_returning)
           MoneyText(_money(widget.remaining! / 100),
-              style: const TextStyle(color: _muted)),
+              style: TextStyle(color: colors.onSurfaceVariant)),
         const SizedBox(height: 16),
         if (widget.person == null) ...[
           TextField(
@@ -639,12 +620,7 @@ class _DebtFormState extends State<_DebtForm> {
           ),
         ],
         const SizedBox(height: 18),
-        if (_error case final message?)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(message,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
+        _SheetValidationMessage(_error),
         _SheetPrimaryButton(label: 'Сохранить', onPressed: _save),
       ],
     );

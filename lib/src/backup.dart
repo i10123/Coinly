@@ -144,9 +144,6 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
     final visible = confirmation ? _confirmationVisible : _passwordVisible;
     final isLast = confirmation || !widget.creating;
     final theme = Theme.of(context);
-    final fill = theme.brightness == Brightness.dark
-        ? _surfaceHigh
-        : const Color(0xFFF2F4F7);
     return TextFormField(
       controller: confirmation ? null : _password,
       focusNode: confirmation ? _confirmationFocus : _passwordFocus,
@@ -160,9 +157,6 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
       textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
       decoration: InputDecoration(
         labelText: _tr(confirmation ? 'Повторите пароль' : 'Пароль'),
-        labelStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-        filled: true,
-        fillColor: fill,
         suffixIcon: IconButton(
           style: IconButton.styleFrom(
             foregroundColor: theme.colorScheme.onSurfaceVariant,

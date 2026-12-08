@@ -12,4 +12,5 @@
     <string name="widget_categories_title">Spending this month</string>
     <string name="widget_categories_description">The three categories with the most spending</string>
     <string name="widget_categories_empty">No expenses this month yet</string>
+    <string name="widget_categories_refresh">Open Coinly to refresh</string>
 </resources>

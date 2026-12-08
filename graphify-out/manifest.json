@@ -1,0 +1,260 @@
+{
+  "analysis_options.yaml": {
+    "mtime": 1794070757.7180004,
+    "seen": 1796674729.7218466,
+    "ast_hash": "4e39c83257ceb61320d9ad982836e589",
+    "semantic_hash": "4e39c83257ceb61320d9ad982836e589"
+  },
+  "android/app/build.gradle.kts": {
+    "mtime": 1794070757.7180004,
+    "seen": 1796674729.7218518,
+    "ast_hash": "f2720d4917a3c8cfe005cfc097d9c9eb",
+    "semantic_hash": "f2720d4917a3c8cfe005cfc097d9c9eb"
+  },
+  "android/app/src/main/kotlin/com/GoSoftware/coinly/CoinlyWidgets.kt": {
+    "mtime": 1796576552.5427299,
+    "seen": 1796674729.7218544,
+    "ast_hash": "599565f59df671ec26bb5eb427adf8e5",
+    "semantic_hash": "599565f59df671ec26bb5eb427adf8e5"
+  },
+  "android/app/src/main/kotlin/com/GoSoftware/coinly/MainActivity.kt": {
+    "mtime": 1794070757.7200005,
+    "seen": 1796674729.721856,
+    "ast_hash": "aeff11bee208fa31ef935aaa9e02ce85",
+    "semantic_hash": "aeff11bee208fa31ef935aaa9e02ce85"
+  },
+  "android/build.gradle.kts": {
+    "mtime": 1787341682.6217568,
+    "seen": 1796674729.7218573,
+    "ast_hash": "803fe22651fbe96ed401eb0b66a492d1",
+    "semantic_hash": "803fe22651fbe96ed401eb0b66a492d1"
+  },
+  "android/settings.gradle.kts": {
+    "mtime": 1787341682.670456,
+    "seen": 1796674729.7218583,
+    "ast_hash": "a34513cd87cef855195771f6a457a218",
+    "semantic_hash": "a34513cd87cef855195771f6a457a218"
+  },
+  "ios/RunnerTests/RunnerTests.swift": {
+    "mtime": 1787341682.7804217,
+    "seen": 1796674729.7218592,
+    "ast_hash": "24e5d095048eb86c30423f4e04b6e57b",
+    "semantic_hash": "24e5d095048eb86c30423f4e04b6e57b"
+  },
+  "ios/Runner/AppDelegate.swift": {
+    "mtime": 1787334866.4219644,
+    "seen": 1796674729.7218606,
+    "ast_hash": "9e1de9c329a3fe4931876063de95132b",
+    "semantic_hash": "9e1de9c329a3fe4931876063de95132b"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset/Contents.json": {
+    "mtime": 1787334866.536963,
+    "seen": 1796674729.7218614,
+    "ast_hash": "b9e927ac17345f2d5f052fe68a3487f9",
+    "semantic_hash": "b9e927ac17345f2d5f052fe68a3487f9"
+  },
+  "ios/Runner/Runner-Bridging-Header.h": {
+    "mtime": 1787334866.432964,
+    "seen": 1796674729.7218623,
+    "ast_hash": "7ad7b5cea096132de13ba526b2b9efbe",
+    "semantic_hash": "7ad7b5cea096132de13ba526b2b9efbe"
+  },
+  "ios/Runner/SceneDelegate.swift": {
+    "mtime": 1787390915.7285006,
+    "seen": 1796674729.7218635,
+    "ast_hash": "82757f7b2824a81d88c846d7d1d12c8c",
+    "semantic_hash": "82757f7b2824a81d88c846d7d1d12c8c"
+  },
+  "lib/main.dart": {
+    "mtime": 1796673338.71348,
+    "seen": 1796674729.7218647,
+    "ast_hash": "3098625b8f7cd6819d7cfaee17e50d59",
+    "semantic_hash": "3098625b8f7cd6819d7cfaee17e50d59"
+  },
+  "lib/src/backup.dart": {
+    "mtime": 1796673216.6927717,
+    "seen": 1796674729.7218657,
+    "ast_hash": "dec3cb0b24fa1b3504ecc192837f13c6",
+    "semantic_hash": "dec3cb0b24fa1b3504ecc192837f13c6"
+  },
+  "lib/src/category_details.dart": {
+    "mtime": 1794070757.728002,
+    "seen": 1796674729.7218668,
+    "ast_hash": "0b03e0f321de2abd9a1c1f065be82ddb",
+    "semantic_hash": "0b03e0f321de2abd9a1c1f065be82ddb"
+  },
+  "lib/src/coinly_sheet.dart": {
+    "mtime": 1796580838.153723,
+    "seen": 1796674729.7218678,
+    "ast_hash": "1976e4cc94eb84672b3f404781ff7441",
+    "semantic_hash": "1976e4cc94eb84672b3f404781ff7441"
+  },
+  "lib/src/debts.dart": {
+    "mtime": 1796581269.91228,
+    "seen": 1796674729.7218685,
+    "ast_hash": "82090fd0419af162eb33d3d93dc9e469",
+    "semantic_hash": "82090fd0419af162eb33d3d93dc9e469"
+  },
+  "lib/src/goal_deposit.dart": {
+    "mtime": 1794070757.728002,
+    "seen": 1796674729.7218697,
+    "ast_hash": "095d0ef47ed83a47e08f464036bf59ac",
+    "semantic_hash": "095d0ef47ed83a47e08f464036bf59ac"
+  },
+  "lib/src/home_widgets.dart": {
+    "mtime": 1796576552.5442295,
+    "seen": 1796674729.7218707,
+    "ast_hash": "fb1506fcf4b02704bc8114931fc37c45",
+    "semantic_hash": "fb1506fcf4b02704bc8114931fc37c45"
+  },
+  "lib/src/insights.dart": {
+    "mtime": 1794070757.7290025,
+    "seen": 1796674729.7218716,
+    "ast_hash": "d1602b55531adfe177ee982e0f491489",
+    "semantic_hash": "d1602b55531adfe177ee982e0f491489"
+  },
+  "lib/src/quick_expenses.dart": {
+    "mtime": 1796580952.1584895,
+    "seen": 1796674729.7218723,
+    "ast_hash": "21c059747a03fc19ed3bb83491e71479",
+    "semantic_hash": "21c059747a03fc19ed3bb83491e71479"
+  },
+  "lib/src/reminders.dart": {
+    "mtime": 1794070757.7290025,
+    "seen": 1796674729.7218735,
+    "ast_hash": "2190485d334e75e4ea40bfb1ea79f8fd",
+    "semantic_hash": "2190485d334e75e4ea40bfb1ea79f8fd"
+  },
+  "lib/src/transactions_page.dart": {
+    "mtime": 1794070757.7290025,
+    "seen": 1796674729.7218745,
+    "ast_hash": "b330e76f409e5322487650322e5d8946",
+    "semantic_hash": "b330e76f409e5322487650322e5d8946"
+  },
+  "pubspec.yaml": {
+    "mtime": 1796672961.4809508,
+    "seen": 1796674729.7218757,
+    "ast_hash": "481dba5bdc10648cf62d7002aed426db",
+    "semantic_hash": "481dba5bdc10648cf62d7002aed426db"
+  },
+  "test/analytics_test.dart": {
+    "mtime": 1794070757.7310026,
+    "seen": 1796674729.7218766,
+    "ast_hash": "5cf73395e1d099627500d37cda0ce53b",
+    "semantic_hash": "5cf73395e1d099627500d37cda0ce53b"
+  },
+  "test/backup_test.dart": {
+    "mtime": 1796673216.6967733,
+    "seen": 1796674729.7218776,
+    "ast_hash": "33bcee035a740cb6b9a21f42aee2ae95",
+    "semantic_hash": "33bcee035a740cb6b9a21f42aee2ae95"
+  },
+  "test/categories_test.dart": {
+    "mtime": 1794070757.7310026,
+    "seen": 1796674729.7218785,
+    "ast_hash": "c88d6ba6f65b9fec2056c6e660ad94f4",
+    "semantic_hash": "c88d6ba6f65b9fec2056c6e660ad94f4"
+  },
+  "test/filters_test.dart": {
+    "mtime": 1794070757.7310026,
+    "seen": 1796674729.7218797,
+    "ast_hash": "769b3511fd71078d6f5321991b4716e9",
+    "semantic_hash": "769b3511fd71078d6f5321991b4716e9"
+  },
+  "test/goal_deposit_test.dart": {
+    "mtime": 1794070757.7310026,
+    "seen": 1796674729.7218807,
+    "ast_hash": "7c5fe0384afee126eccd2a7c3fde6752",
+    "semantic_hash": "7c5fe0384afee126eccd2a7c3fde6752"
+  },
+  "test/home_widgets_test.dart": {
+    "mtime": 1796576552.5447307,
+    "seen": 1796674729.7218816,
+    "ast_hash": "c20eb4b20d877960b361a0facef82527",
+    "semantic_hash": "c20eb4b20d877960b361a0facef82527"
+  },
+  "test/quick_expenses_test.dart": {
+    "mtime": 1796580952.16249,
+    "seen": 1796674729.7218826,
+    "ast_hash": "282c463e5bca69ba36776f581e0289f3",
+    "semantic_hash": "282c463e5bca69ba36776f581e0289f3"
+  },
+  "test/reminders_test.dart": {
+    "mtime": 1794070757.7320068,
+    "seen": 1796674729.7218833,
+    "ast_hash": "9763cd449c57b099ce419cf62e8d1770",
+    "semantic_hash": "9763cd449c57b099ce419cf62e8d1770"
+  },
+  "test/widget_test.dart": {
+    "mtime": 1794034988.289285,
+    "seen": 1796674729.7218845,
+    "ast_hash": "e013f9ef6d7540c1b4480da4e84f1935",
+    "semantic_hash": "e013f9ef6d7540c1b4480da4e84f1935"
+  },
+  "android/app/src/main/AndroidManifest.xml": {
+    "mtime": 1794070757.7189984,
+    "seen": 1796674729.7218854,
+    "ast_hash": "09c09e3c17c56eda8803865dcf10a947",
+    "semantic_hash": "09c09e3c17c56eda8803865dcf10a947"
+  },
+  "android/app/src/main/res/xml/balance_widget_info.xml": {
+    "mtime": 1796576552.5417297,
+    "seen": 1796674729.7218864,
+    "ast_hash": "88cdf32ce7e3212ee2913bf5f0b93b59",
+    "semantic_hash": "88cdf32ce7e3212ee2913bf5f0b93b59"
+  },
+  "android/app/src/main/res/layout/widget_balance.xml": {
+    "mtime": 1796576552.54223,
+    "seen": 1796674729.7218876,
+    "ast_hash": "953a8599ed7fe09984972ad76ebfe8a1",
+    "semantic_hash": "953a8599ed7fe09984972ad76ebfe8a1"
+  },
+  "android/app/src/main/res/xml/quick_add_widget_info.xml": {
+    "mtime": 1794070757.722998,
+    "seen": 1796674729.7218885,
+    "ast_hash": "6d351fc982a1b36edb0ad4d796cefe36",
+    "semantic_hash": "6d351fc982a1b36edb0ad4d796cefe36"
+  },
+  "android/app/src/main/res/layout/widget_quick_add.xml": {
+    "mtime": 1794070757.7219992,
+    "seen": 1796674729.7218895,
+    "ast_hash": "5dc0c4daaabb1db62da7f48f61b09d19",
+    "semantic_hash": "5dc0c4daaabb1db62da7f48f61b09d19"
+  },
+  "android/app/src/main/res/xml/categories_widget_info.xml": {
+    "mtime": 1794070757.722998,
+    "seen": 1796674729.7218904,
+    "ast_hash": "979e5b5259d64b7517297661d1bd5b43",
+    "semantic_hash": "979e5b5259d64b7517297661d1bd5b43"
+  },
+  "android/app/src/main/res/layout/widget_categories.xml": {
+    "mtime": 1794070757.7209997,
+    "seen": 1796674729.7218916,
+    "ast_hash": "df9e4ff06c09e992f0f1a342a1e80477",
+    "semantic_hash": "df9e4ff06c09e992f0f1a342a1e80477"
+  },
+  "README.md": {
+    "mtime": 1796673181.791591,
+    "seen": 1796674729.7218926,
+    "ast_hash": "f48c125a101e9b152f100c7ac4c00570",
+    "semantic_hash": "f48c125a101e9b152f100c7ac4c00570"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md": {
+    "mtime": 1787334866.555965,
+    "seen": 1796674729.7218938,
+    "ast_hash": "f7ee1b402881509d197f34963e569927",
+    "semantic_hash": "f7ee1b402881509d197f34963e569927"
+  },
+  "assets/images/coinly_logo.jpg": {
+    "mtime": 1794070757.7239978,
+    "seen": 1796674729.7218947,
+    "ast_hash": "596edd68e14a3e46c39a1ff58c1d6d81",
+    "semantic_hash": "596edd68e14a3e46c39a1ff58c1d6d81"
+  },
+  "design/coinly_logo_1024.jpg": {
+    "mtime": 1794070757.7260015,
+    "seen": 1796674729.7218957,
+    "ast_hash": "c223cca97d6bbfe1641ca4b5601539c8",
+    "semantic_hash": "c223cca97d6bbfe1641ca4b5601539c8"
+  }
+}

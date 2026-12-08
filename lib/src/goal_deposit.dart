@@ -31,12 +31,10 @@ class GoalDepositSheet extends StatefulWidget {
     super.key,
     required this.goal,
     required this.accounts,
-    this.dark = true,
   });
 
   final SavingsGoal goal;
   final List<BudgetAccount> accounts;
-  final bool dark;
 
   @override
   State<GoalDepositSheet> createState() => _GoalDepositSheetState();
@@ -47,6 +45,12 @@ class _GoalDepositSheetState extends State<GoalDepositSheet> {
   late BudgetAccount _account;
   String? _error;
 
+  double get _remaining => math.max(
+        0,
+        double.parse(
+            (widget.goal.target - widget.goal.saved).toStringAsFixed(2)),
+      );
+
   @override
   void initState() {
     super.initState();
@@ -55,7 +59,7 @@ class _GoalDepositSheetState extends State<GoalDepositSheet> {
       (account) => account.balance > 0,
       orElse: () => widget.accounts.first,
     );
-    final remaining = widget.goal.target - widget.goal.saved;
+    final remaining = _remaining;
     if (remaining > 0 && remaining <= _account.balance) {
       _amount.text = remaining.toStringAsFixed(2).replaceAll('.', ',');
     }
@@ -69,7 +73,7 @@ class _GoalDepositSheetState extends State<GoalDepositSheet> {
 
   void _save() {
     final value = _parseAmount(_amount.text);
-    if (value == null || value <= 0) {
+    if (value == null || !value.isFinite || value <= 0) {
       setState(() => _error = 'Введите сумму больше нуля');
       return;
     }
@@ -79,121 +83,91 @@ class _GoalDepositSheetState extends State<GoalDepositSheet> {
   @override
   Widget build(BuildContext context) {
     final goal = widget.goal;
-    final remaining = math.max(0.0, goal.target - goal.saved);
-    final surface = widget.dark ? const Color(0xFF202632) : Colors.white;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .88,
-          ),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: _muted.withValues(alpha: .5),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(children: [
-                  Expanded(
-                    child: Text(
-                      'Отложить в цель',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ]),
-                const SizedBox(height: 4),
-                Text(
-                  goal.name,
-                  style:
-                      TextStyle(color: goal.color, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  _appLanguage == AppLanguage.english
-                      ? 'Left to save: ${_money(remaining)} $_displayCurrency'
-                      : 'Осталось накопить: ${_money(remaining)} $_displayCurrency',
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _amount,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [_moneyInputFormatter],
-                  autofocus: true,
-                  style: const TextStyle(
-                      fontSize: 28, fontWeight: FontWeight.w800),
-                  decoration: const InputDecoration(
-                    prefixIcon: _CurrencyInputPrefix(),
-                    prefixIconConstraints:
-                        BoxConstraints(minWidth: 30, minHeight: 0),
-                    hintText: '0,00',
-                    border: UnderlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 22),
-                AccountChoiceGroup(
-                  label: 'Списать со счёта',
-                  accounts: widget.accounts,
-                  selected: _account,
-                  onChanged: (account) => setState(() => _account = account),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Сумма уменьшит остаток счёта и прибавится к накопленному. В расходы она не попадёт.',
-                  style: TextStyle(color: _muted, fontSize: 12, height: 1.4),
-                ),
-                const SizedBox(height: 23),
-                _SheetValidationMessage(_error),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _save,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _amber,
-                      foregroundColor: _navy,
-                      padding: const EdgeInsets.symmetric(vertical: 17),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+    final remaining = _remaining;
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SheetHeading(
+          title: 'Отложить в цель',
+          icon: Icons.savings_outlined,
+          color: goal.color,
+          onClose: () => Navigator.pop(context),
+        ),
+        const SizedBox(height: 14),
+        _SummaryCard(
+          accent: goal.color,
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    material.Text(
+                      goal.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    child: const Text(
-                      'Отложить',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                    Text(
+                      'Осталось накопить',
+                      style:
+                          TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: MoneyText(
+                    _money(remaining),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: _accentFor(context, goal.color),
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [_moneyInputFormatter],
+          autofocus: true,
+          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+          decoration: InputDecoration(
+            labelText: _tr('Сумма'),
+            hintText: '0,00',
+            suffixIcon: const _CurrencyInputSuffix(),
+          ),
+        ),
+        const SizedBox(height: 18),
+        AccountChoiceGroup(
+          label: 'Списать со счёта',
+          accounts: widget.accounts,
+          selected: _account,
+          onChanged: (account) => setState(() => _account = account),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Сумма уменьшит остаток счёта и прибавится к накопленному. В расходы она не попадёт.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 18),
+        _SheetValidationMessage(_error),
+        _SheetPrimaryButton(label: 'Отложить', onPressed: _save),
+      ],
     );
   }
 }

@@ -39,7 +39,7 @@ Map<String, String> homeWidgetSnapshot({
   required bool hideAmounts,
   DateTime? now,
 }) {
-  final today = now ?? DateTime.now();
+  final today = (now ?? DateTime.now()).toLocal();
   final range = analyticsRange(AnalyticsPeriod.month, today);
   final month =
       transactions.where((item) => range.contains(_dateOf(item))).toList();
@@ -53,7 +53,11 @@ Map<String, String> homeWidgetSnapshot({
   return {
     'title_balance': _tr('Общий баланс'),
     'balance': amount(balance),
-    'title_categories': english ? 'Spending this month' : 'Траты за месяц',
+    'title_categories':
+        "${english ? 'Spending' : 'Траты'} · ${_monthTitle(today)}",
+    'categories_period': (today.year * 100 + today.month).toString(),
+    'stale_categories':
+        english ? 'Open Coinly to refresh' : 'Откройте Coinly для обновления',
     'empty_categories':
         english ? 'No expenses this month yet' : 'В этом месяце трат пока нет',
     'action_expense': _tr('Расход'),

@@ -61,6 +61,3 @@ app.*.map.json
 .apk
 # Release files copied for upload (see README)
 /dist/
-
-# Local Graphify output
-/graphify-out/

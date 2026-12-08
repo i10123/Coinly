@@ -57,12 +57,12 @@ class _QuickExpenseStrip extends StatelessWidget {
           children: [
             const Expanded(
                 child: _SectionTitle(title: 'Быстрые действия', action: '')),
-            IconButton(
-              tooltip: _tr('Добавить шаблон'),
-              color: _amber,
-              onPressed: onAdd,
-              icon: const Icon(Icons.add_circle_outline_rounded),
-            ),
+            if (templates.isNotEmpty)
+              IconButton(
+                tooltip: _tr('Добавить шаблон'),
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_circle_outline_rounded),
+              ),
           ],
         ),
         if (templates.isEmpty)
@@ -154,10 +154,10 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
 
   void _save() {
     final name = _name.text.trim();
-    final value = double.tryParse(_amount.text.replaceAll(',', '.'));
+    final value = _parseAmount(_amount.text);
     if (name.isEmpty) {
       setState(() => _error = 'Введите название');
-    } else if (value == null || value <= 0) {
+    } else if (value == null || !value.isFinite || value <= 0) {
       setState(() => _error = 'Введите сумму операции');
     } else if (_account == null) {
       setState(() => _error = 'Выберите счёт');
@@ -186,8 +186,11 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
         (context) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Выберите категорию',
-                    style: Theme.of(context).textTheme.titleLarge),
+                _SheetHeading(
+                  title: 'Выберите категорию',
+                  icon: Icons.sell_outlined,
+                  onClose: () => Navigator.pop(context),
+                ),
                 const SizedBox(height: 16),
                 for (final category in widget.categories)
                   Padding(
@@ -197,8 +200,8 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
                       icon: category.icon,
                       color: category.color,
                       trailing: category == _category
-                          ? const Icon(Icons.check_circle_rounded,
-                              color: _amber)
+                          ? Icon(Icons.check_circle_rounded,
+                              color: Theme.of(context).colorScheme.primary)
                           : const SizedBox.shrink(),
                       onTap: () => Navigator.pop(context, category),
                     ),
@@ -229,23 +232,30 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
                       children: [
                         material.Text(widget.template!.name,
                             style: theme.textTheme.titleLarge),
-                        Text(_category!.name,
-                            style: const TextStyle(color: _muted)),
+                        Text(
+                          _category!.name,
+                          style: TextStyle(
+                              color: theme.colorScheme.onSurfaceVariant),
+                        ),
                       ],
                     )
-                  : Text(
-                      widget.template == null
+                  : _SheetHeading(
+                      title: widget.template == null
                           ? 'Новый шаблон расхода'
                           : 'Редактировать шаблон',
-                      style: theme.textTheme.titleLarge),
+                      icon: Icons.bolt_rounded,
+                    ),
             ),
             if (widget.template != null)
               IconButton(
                 tooltip:
                     _tr(confirming ? 'Редактировать шаблон' : 'Удалить шаблон'),
-                icon: Icon(confirming
-                    ? Icons.edit_outlined
-                    : Icons.delete_outline_rounded),
+                icon: Icon(
+                  confirming
+                      ? Icons.edit_outlined
+                      : Icons.delete_outline_rounded,
+                  color: confirming ? null : theme.colorScheme.error,
+                ),
                 onPressed: () => Navigator.pop(
                     context,
                     confirming
@@ -299,12 +309,7 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
           ),
         ],
         const SizedBox(height: 20),
-        if (_error case final message?)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child:
-                Text(message, style: TextStyle(color: theme.colorScheme.error)),
-          ),
+        _SheetValidationMessage(_error),
         _SheetPrimaryButton(
             label: confirming ? 'Подтвердить' : 'Сохранить', onPressed: _save),
       ],

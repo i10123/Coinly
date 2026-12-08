@@ -12,4 +12,5 @@
     <string name="widget_categories_title">Траты за месяц</string>
     <string name="widget_categories_description">Три категории с самыми большими тратами</string>
     <string name="widget_categories_empty">В этом месяце трат пока нет</string>
+    <string name="widget_categories_refresh">Откройте Coinly для обновления</string>
 </resources>

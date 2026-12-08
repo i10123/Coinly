@@ -75,6 +75,133 @@ List<MoneyTransaction> renameGoalInTransactions(
 
 String _goalDepositTitle(String goalName) => 'В цель: $goalName';
 
+List<MoneyTransaction> _transactionsNewestFirst(
+  Iterable<MoneyTransaction> items,
+) {
+  final dated = [
+    for (final (index, item) in items.indexed)
+      (date: _dateOf(item), index: index, item: item),
+  ]..sort((left, right) {
+      final byDate = right.date.compareTo(left.date);
+      return byDate == 0 ? left.index.compareTo(right.index) : byDate;
+    });
+  return dated.map((entry) => entry.item).toList();
+}
+
+/// Changes applied to account balances. A debt recorded without an account
+/// affects the outstanding debt but leaves account balances unchanged.
+Map<String, double> _transactionAccountDeltas(MoneyTransaction transaction) {
+  final account = transaction.account;
+  final source = transaction.fromAccount;
+  if (transaction.kind != TransactionKind.transfer) {
+    return {if (account != null) account: transaction.amount};
+  }
+  if (account == source) return const {};
+  return {
+    if (source != null) source: -transaction.amount,
+    if (account != null) account: transaction.amount,
+  };
+}
+
+class MonthlyFlowData {
+  const MonthlyFlowData(this.month, this.income, this.expense);
+
+  final DateTime month;
+  final double income;
+  final double expense;
+}
+
+({double income, double expense}) _incomeAndExpenses(
+  Iterable<MoneyTransaction> transactions,
+) {
+  var income = 0.0;
+  var expense = 0.0;
+  for (final transaction in transactions) {
+    switch (transaction.kind) {
+      case TransactionKind.income:
+        income += transaction.amount.abs();
+      case TransactionKind.expense:
+        expense += transaction.amount.abs();
+      case TransactionKind.transfer:
+      case TransactionKind.savings:
+      case TransactionKind.debt:
+        break;
+    }
+  }
+  return (income: income, expense: expense);
+}
+
+List<MonthlyFlowData> _monthlyFlow(
+  Iterable<MoneyTransaction> transactions,
+  DateTime anchorMonth,
+) {
+  final byMonth = <DateTime, List<MoneyTransaction>>{};
+  final first = DateTime(anchorMonth.year, anchorMonth.month - 5);
+  final end = DateTime(anchorMonth.year, anchorMonth.month + 1);
+  final range = DateRange(first, end);
+  for (final transaction in transactions) {
+    final date = _dateOf(transaction).toLocal();
+    if (!range.contains(date)) continue;
+    final month = DateTime(date.year, date.month);
+    (byMonth[month] ??= []).add(transaction);
+  }
+  return List.generate(6, (index) {
+    final month = DateTime(first.year, first.month + index);
+    final totals = _incomeAndExpenses(byMonth[month] ?? const []);
+    return MonthlyFlowData(month, totals.income, totals.expense);
+  });
+}
+
+typedef _BalanceHistoryPoint = ({DateTime date, double balance});
+
+List<_BalanceHistoryPoint> _buildBalanceHistory(
+  Iterable<MoneyTransaction> transactions,
+  Set<String> accountNames,
+  double currentBalance,
+  DateRange range,
+) {
+  if (accountNames.isEmpty) return const [];
+  final daily = <DateTime, double>{};
+  var endBalance = currentBalance;
+  for (final transaction in transactions) {
+    final date = _dateOf(transaction).toLocal();
+    if (date.isBefore(range.start)) continue;
+    final delta = _transactionAccountDeltas(transaction)
+        .entries
+        .where((entry) => accountNames.contains(entry.key))
+        .fold<double>(0, (total, entry) => total + entry.value);
+    if (delta == 0) continue;
+    if (date.isBefore(range.end)) {
+      final day = DateTime(date.year, date.month, date.day);
+      daily.update(day, (value) => value + delta, ifAbsent: () => delta);
+    } else {
+      endBalance -= delta;
+    }
+  }
+  final lastDay = _shiftDay(range.end, -1);
+  final days = daily.keys.toList()..sort();
+  var balance = endBalance;
+  final history = <_BalanceHistoryPoint>[(date: lastDay, balance: endBalance)];
+  // Undo the stored operations from the latest known balance. Manual balance
+  // edits do not create a transaction, so they cannot be dated in this chart.
+  for (final day in days.reversed) {
+    final delta = daily[day]!;
+    if (delta == 0) continue;
+    if (day != lastDay) history.add((date: day, balance: balance));
+    balance -= delta;
+  }
+  history.add((date: _shiftDay(range.start, -1), balance: balance));
+  return history.reversed.toList();
+}
+
+DateTime _shiftDay(DateTime date, int days) =>
+    DateTime(date.year, date.month, date.day + days);
+
+int _elapsedCalendarDays(DateTime start, DateTime end) =>
+    DateTime.utc(end.year, end.month, end.day)
+        .difference(DateTime.utc(start.year, start.month, start.day))
+        .inDays;
+
 /// Spending of one category over a period.
 class ExpenseCategoryData {
   ExpenseCategoryData(
@@ -136,8 +263,9 @@ double categorySpent(
 
 /// Relative change from [previous] to [current], or null without a baseline.
 double? percentChange(double current, double previous) {
-  if (previous <= 0) return null;
-  return (current - previous) / previous * 100;
+  final baseline = (previous * 100).round();
+  if (baseline <= 0) return null;
+  return ((current * 100).round() - baseline) / baseline * 100;
 }
 
 /// A half-open date range: [start] is included, [end] is not.
@@ -189,11 +317,11 @@ DateRange analyticsRange(
     case AnalyticsPeriod.year:
       return DateRange(DateTime(year), DateTime(year + 1));
     case AnalyticsPeriod.week:
-      final today = now ?? DateTime.now();
+      final today = (now ?? DateTime.now()).toLocal();
       final monthEnd = DateTime(year, month + 1);
-      final tomorrow = DateTime(today.year, today.month, today.day + 1);
-      final end = tomorrow.isBefore(monthEnd) ? tomorrow : monthEnd;
-      return DateRange(DateTime(end.year, end.month, end.day - 7), end);
+      final end =
+          _sameMonth(today, anchorMonth) ? _shiftDay(today, 1) : monthEnd;
+      return DateRange(_shiftDay(end, -7), end);
   }
 }
 
@@ -343,7 +471,7 @@ class TransactionFilter {
     final amount = transaction.amount.abs();
     if (minAmount != null && amount < minAmount! - .001) return false;
     if (maxAmount != null && amount > maxAmount! + .001) return false;
-    final needle = query.trim().toLowerCase();
+    final needle = _compactSearch(query.trim().toLowerCase());
     if (needle.isEmpty) return true;
     final haystack = <String?>[
       transaction.title,
@@ -354,16 +482,36 @@ class TransactionFilter {
       transaction.fromAccount,
       transaction.goal,
       transaction.subtitle,
-      amount.toStringAsFixed(2).replaceAll('.', ','),
     ];
-    final normalizedNeedle = needle.replaceAll('.', ',').replaceAll(' ', '');
-    return haystack.any((value) {
-      if (value == null) return false;
-      final lower = value.toLowerCase();
-      return lower.contains(needle) ||
-          lower.replaceAll(' ', '').contains(normalizedNeedle);
-    });
+    return haystack.whereType<String>().any(
+              (value) => _compactSearch(value.toLowerCase()).contains(needle),
+            ) ||
+        _matchesAmount(needle, transaction.amount);
   }
+}
+
+final _searchSpaces = RegExp(r'[\s\u00a0\u202f]');
+final _amountQuery = RegExp(
+  r'^([+−-]?)([\d.,]+)(?:byn|rub|usd|eur|[€$₽\uE901])?$',
+);
+final _amountSeparators = RegExp(r'[.,]');
+final _amountDigits = RegExp(r'\d');
+
+String _compactSearch(String value) => value.replaceAll(_searchSpaces, '');
+
+bool _matchesAmount(String query, double amount) {
+  final match = _amountQuery.firstMatch(query);
+  if (match == null) return false;
+  final sign = match[1];
+  if (sign == '+' && amount <= 0) return false;
+  if ((sign == '−' || sign == '-') && amount >= 0) return false;
+  final parts = match[2]!.split(_amountSeparators);
+  final decimal = parts.length > 1 && parts.last.length <= 2;
+  final needle = decimal
+      ? '${parts.take(parts.length - 1).join()}.${parts.last}'
+      : parts.join();
+  return _amountDigits.hasMatch(needle) &&
+      amount.abs().toStringAsFixed(2).contains(needle);
 }
 
 double? _parseAmount(String text) {

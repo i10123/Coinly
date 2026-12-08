@@ -1,0 +1,17 @@
+<resources>
+    <color name="widget_surface">#181F2B</color>
+    <color name="widget_outline">#394453</color>
+    <color name="widget_text">#F7F4EE</color>
+    <color name="widget_muted">#B9C1CD</color>
+    <color name="widget_balance_start">#3B3128</color>
+    <color name="widget_balance_outline">#695438</color>
+    <color name="widget_accent">#FFCA75</color>
+    <color name="widget_accent_fill">#4A3825</color>
+    <color name="widget_expense_background">#38282E</color>
+    <color name="widget_expense_ink">#FF9A8D</color>
+    <color name="widget_income_background">#1D3738</color>
+    <color name="widget_income_ink">#83DCBD</color>
+    <color name="widget_transfer_background">#3D3427</color>
+    <color name="widget_transfer_ink">#FFCA75</color>
+    <color name="widget_row">#242D3A</color>
+</resources>
