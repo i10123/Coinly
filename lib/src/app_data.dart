@@ -126,7 +126,7 @@ class MoneyTransaction {
       codePoint == Icons.payments_rounded.codePoint
           ? fallback
           : _storedMaterialIcon(codePoint, fallback),
-      Color((json['color'] as num?)?.toInt() ?? _amber.toARGB32()),
+      Color((json['color'] as num?)?.toInt() ?? _iris.toARGB32()),
       kind: kind,
       account: json['account'] as String?,
       fromAccount: json['fromAccount'] as String?,
@@ -178,7 +178,7 @@ class BudgetAccount {
         (json['balance'] as num?)?.toDouble() ?? 0,
         _storedMaterialIcon(
             (json['icon'] as num?)?.toInt(), Icons.account_balance_rounded),
-        Color((json['color'] as num?)?.toInt() ?? _amber.toARGB32()),
+        Color((json['color'] as num?)?.toInt() ?? _iris.toARGB32()),
       );
 }
 
@@ -199,7 +199,7 @@ class FinanceCategory {
         json['name'] as String? ?? 'Категория',
         _storedMaterialIcon(
             (json['icon'] as num?)?.toInt(), Icons.sell_rounded),
-        Color((json['color'] as num?)?.toInt() ?? _amber.toARGB32()),
+        Color((json['color'] as num?)?.toInt() ?? _iris.toARGB32()),
       );
 }
 
@@ -861,7 +861,7 @@ class AppData {
             'Яндекс Go · Вчера',
             -16.20,
             Icons.local_taxi_rounded,
-            _amber,
+            _iris,
             account: 'Основная карта',
             date: DateTime.now().subtract(const Duration(days: 1)),
           ),
@@ -887,7 +887,7 @@ class AppData {
         balance: 4820.50,
         accounts: [
           BudgetAccount('Основная карта', 'Карта', 3240.50,
-              Icons.credit_card_rounded, _amber),
+              Icons.credit_card_rounded, _iris),
           BudgetAccount('Наличные', 'Кошелёк', 380,
               Icons.account_balance_wallet_rounded, _mint),
           BudgetAccount('Накопления', 'Сбережения', 1200, Icons.savings_rounded,
@@ -899,7 +899,7 @@ class AppData {
               const Color(0xFF92B5FF)),
           FinanceCategory(
               'Кафе', Icons.local_cafe_rounded, const Color(0xFFC7A7FF)),
-          FinanceCategory('Дом', Icons.home_rounded, _amber),
+          FinanceCategory('Дом', Icons.home_rounded, _iris),
           FinanceCategory('Здоровье', Icons.favorite_rounded, _coral),
           FinanceCategory(
               'Покупки', Icons.shopping_bag_rounded, const Color(0xFFB9A5FF)),
@@ -907,7 +907,7 @@ class AppData {
         ],
         goals: [
           SavingsGoal('Подушка безопасности', 3000, 1200, _mint),
-          SavingsGoal('Поездка к морю', 2400, 760, _amber),
+          SavingsGoal('Поездка к морю', 2400, 760, _iris),
         ],
         currency: 'BYN',
       );
@@ -927,8 +927,8 @@ class AppData {
       for (final category in categories) category.name: category,
     };
     final accounts = [
-      BudgetAccount('Основная карта', 'Карта', 3540.80,
-          Icons.credit_card_rounded, _amber),
+      BudgetAccount(
+          'Основная карта', 'Карта', 3540.80, Icons.credit_card_rounded, _iris),
       BudgetAccount('Наличные', 'Кошелёк', 428.50,
           Icons.account_balance_wallet_rounded, _mint),
       BudgetAccount('Накопления', 'Накопления', 2600, Icons.savings_rounded,
@@ -1004,7 +1004,7 @@ class AppData {
         'Основная карта → Накопления',
         250,
         Icons.swap_horiz_rounded,
-        _amber,
+        _iris,
         kind: TransactionKind.transfer,
         account: 'Накопления',
         fromAccount: 'Основная карта',
@@ -1016,7 +1016,7 @@ class AppData {
         'Основная карта → Наличные',
         120,
         Icons.swap_horiz_rounded,
-        _amber,
+        _iris,
         kind: TransactionKind.transfer,
         account: 'Наличные',
         fromAccount: 'Основная карта',
@@ -1033,7 +1033,7 @@ class AppData {
       categories: categories,
       goals: [
         SavingsGoal('Подушка безопасности', 5000, 2600, _mint),
-        SavingsGoal('Отпуск', 3200, 1180, _amber),
+        SavingsGoal('Отпуск', 3200, 1180, _iris),
       ],
       currency: 'BYN',
     );
@@ -1045,7 +1045,7 @@ class AppData {
             'Транспорт', Icons.directions_car_rounded, const Color(0xFF92B5FF)),
         FinanceCategory(
             'Кафе', Icons.local_cafe_rounded, const Color(0xFFC7A7FF)),
-        FinanceCategory('Дом', Icons.home_rounded, _amber),
+        FinanceCategory('Дом', Icons.home_rounded, _iris),
         FinanceCategory('Здоровье', Icons.favorite_rounded, _coral),
         FinanceCategory(
             'Покупки', Icons.shopping_bag_rounded, const Color(0xFFB9A5FF)),
@@ -1077,7 +1077,9 @@ class AppData {
   factory AppData.fromJson(Map<String, dynamic> json) {
     final categories =
         _jsonList(json['categories']).map(FinanceCategory.fromJson).toList();
-    if (json['baseCategoryVersion'] == null) {
+    if (categories.isEmpty) {
+      categories.addAll(_defaultCategories());
+    } else if (json['baseCategoryVersion'] == null) {
       for (final base in _additionalBaseCategories()) {
         final exists = categories.any((item) =>
             item.name.trim().toLowerCase() == base.name.toLowerCase() ||

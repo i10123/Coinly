@@ -33,6 +33,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   late BudgetAccount account;
   late BudgetAccount source;
   late FinanceCategory category;
+  late final List<FinanceCategory> _categoryChoices;
   late DateTime date;
   final amount = TextEditingController();
   final title = TextEditingController();
@@ -55,9 +56,13 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
         orElse: () => account,
       ),
     );
-    category = widget.categories.firstWhere(
+    _categoryChoices = _categoriesWithHistory(
+      widget.categories,
+      [if (transaction != null) transaction],
+    );
+    category = _categoryChoices.firstWhere(
       (item) => item.name == transaction?.categoryName,
-      orElse: () => widget.categories.first,
+      orElse: () => _categoryChoices.first,
     );
     date = transaction == null ? DateTime.now() : _dateOf(transaction);
     if (transaction != null) {
@@ -95,7 +100,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     final (defaultTitle, icon, color) = switch (kind) {
       TransactionKind.expense => (category.name, category.icon, category.color),
       TransactionKind.income => ('Доход', Icons.account_balance_rounded, _mint),
-      _ => ('Перевод', Icons.swap_horiz_rounded, _amber),
+      _ => ('Перевод', Icons.swap_horiz_rounded, _iris),
     };
     final comment = title.text.trim();
     Navigator.pop(
@@ -118,124 +123,165 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final fields = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SheetHeading(
+          title: widget.transaction == null
+              ? 'Новая операция'
+              : 'Редактировать операцию',
+          icon: Icons.receipt_long_rounded,
+          onClose: () => Navigator.pop(context),
+        ),
+        const SizedBox(height: 12),
+        PillSelector<TransactionKind>(
+          value: kind,
+          onChanged: (value) => setState(() => kind = value),
+          options: const [
+            SelectorOption(TransactionKind.expense, 'Расход'),
+            SelectorOption(TransactionKind.income, 'Доход'),
+            SelectorOption(TransactionKind.transfer, 'Перевод'),
+          ],
+        ),
+        const SizedBox(height: 18),
+        TextField(
+          controller: amount,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+          ),
+          inputFormatters: [_moneyInputFormatter],
+          autofocus: true,
+          style: const TextStyle(
+            fontSize: 34,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -.85,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+          decoration: InputDecoration(
+            prefixIcon: const _CurrencyInputPrefix(),
+            prefixIconConstraints:
+                const BoxConstraints(minWidth: 30, minHeight: 0),
+            labelText: _tr('Сумма'),
+            hintText: '0,00',
+          ),
+        ),
+        if (kind == TransactionKind.expense) ...[
+          const SizedBox(height: 16),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Категория',
+                style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(height: 6),
+          ChoiceGrid(
+              items: _categoryChoices
+                  .map((item) => SoftChoiceChip(
+                        label: _categoryLabel(item.name, item.icon),
+                        icon: item.icon,
+                        color: item.color,
+                        selected: category == item,
+                        onTap: () => setState(() => category = item),
+                      ))
+                  .toList()),
+        ],
+        const SizedBox(height: 14),
+        TextField(
+            controller: title,
+            keyboardType: TextInputType.text,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            maxLines: 1,
+            textAlignVertical: TextAlignVertical.center,
+            decoration: InputDecoration(
+                labelText: _tr('Комментарий (необязательно)'),
+                prefixIcon: Icon(Icons.edit_outlined))),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _chooseDate,
+            icon: const Icon(Icons.calendar_today_outlined, size: 17),
+            label: Text(_operationDateLabel(date)),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (kind == TransactionKind.transfer) ...[
+          AccountChoiceGroup(
+              label: 'Откуда',
+              accounts: widget.accounts,
+              selected: source,
+              onChanged: (item) => setState(() => source = item)),
+          const SizedBox(height: 14),
+          AccountChoiceGroup(
+              label: 'Куда',
+              accounts: widget.accounts,
+              selected: account,
+              onChanged: (item) => setState(() => account = item)),
+        ] else if (kind == TransactionKind.income) ...[
+          AccountChoiceGroup(
+              label: 'Куда поступили',
+              accounts: widget.accounts,
+              selected: account,
+              onChanged: (item) => setState(() => account = item)),
+        ] else
+          AccountChoiceGroup(
+              label: 'Списать со счёта',
+              accounts: widget.accounts,
+              selected: account,
+              onChanged: (item) => setState(() => account = item)),
+      ],
+    );
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SheetValidationMessage(_error),
+        _SheetPrimaryButton(label: 'Сохранить операцию', onPressed: _save),
+        if (widget.transaction != null) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () =>
+                Navigator.pop(context, const TransactionEditorResult.delete()),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            icon: const Icon(Icons.delete_outline_rounded, size: 19),
+            label: const Text('Удалить операцию'),
+          ),
+        ],
+      ],
+    );
+
+    return LayoutBuilder(builder: (context, constraints) {
+      final dockActions =
+          constraints.hasBoundedHeight && constraints.maxHeight >= 275;
+      final form = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SheetHeading(
-            title: widget.transaction == null
-                ? 'Новая операция'
-                : 'Редактировать операцию',
-            icon: Icons.receipt_long_rounded,
-            onClose: () => Navigator.pop(context),
-          ),
-          const SizedBox(height: 12),
-          PillSelector<TransactionKind>(
-            value: kind,
-            onChanged: (value) => setState(() => kind = value),
-            options: const [
-              SelectorOption(TransactionKind.expense, 'Расход'),
-              SelectorOption(TransactionKind.income, 'Доход'),
-              SelectorOption(TransactionKind.transfer, 'Перевод'),
-            ],
-          ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: amount,
-            keyboardType: const TextInputType.numberWithOptions(
-              decimal: true,
-            ),
-            inputFormatters: [_moneyInputFormatter],
-            autofocus: true,
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-            decoration: InputDecoration(
-              prefixIcon: const _CurrencyInputPrefix(),
-              prefixIconConstraints:
-                  const BoxConstraints(minWidth: 30, minHeight: 0),
-              labelText: _tr('Сумма'),
-              hintText: '0,00',
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (kind == TransactionKind.expense) ...[
-            const SizedBox(height: 16),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Категория',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
-            ),
-            ChoiceGrid(
-                items: widget.categories
-                    .map((item) => SoftChoiceChip(
-                          label: item.name,
-                          icon: item.icon,
-                          color: item.color,
-                          selected: category == item,
-                          onTap: () => setState(() => category = item),
-                        ))
-                    .toList()),
-          ],
-          const SizedBox(height: 14),
-          TextField(
-              controller: title,
-              keyboardType: TextInputType.text,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.done,
-              maxLines: 1,
-              textAlignVertical: TextAlignVertical.center,
-              decoration: InputDecoration(
-                  labelText: _tr('Комментарий (необязательно)'),
-                  prefixIcon: Icon(Icons.edit_outlined))),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _chooseDate,
-              icon: const Icon(Icons.calendar_today_outlined, size: 17),
-              label: Text(_operationDateLabel(date)),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (kind == TransactionKind.transfer) ...[
-            AccountChoiceGroup(
-                label: 'Откуда',
-                accounts: widget.accounts,
-                selected: source,
-                onChanged: (item) => setState(() => source = item)),
-            const SizedBox(height: 14),
-            AccountChoiceGroup(
-                label: 'Куда',
-                accounts: widget.accounts,
-                selected: account,
-                onChanged: (item) => setState(() => account = item)),
-          ] else if (kind == TransactionKind.income) ...[
-            AccountChoiceGroup(
-                label: 'Куда поступили',
-                accounts: widget.accounts,
-                selected: account,
-                onChanged: (item) => setState(() => account = item)),
-          ] else
-            AccountChoiceGroup(
-                label: 'Списать со счёта',
-                accounts: widget.accounts,
-                selected: account,
-                onChanged: (item) => setState(() => account = item)),
-          const SizedBox(height: 23),
-          _SheetValidationMessage(_error),
-          _SheetPrimaryButton(label: 'Сохранить операцию', onPressed: _save),
-          if (widget.transaction != null) ...[
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: () => Navigator.pop(
-                  context, const TransactionEditorResult.delete()),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
+          if (dockActions)
+            Flexible(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: fields,
               ),
-              icon: const Icon(Icons.delete_outline_rounded, size: 19),
-              label: const Text('Удалить операцию'),
-            ),
-          ],
+            )
+          else
+            fields,
+          const SizedBox(height: 12),
+          actions,
         ],
       );
+      return !constraints.hasBoundedHeight || dockActions
+          ? form
+          : SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: form,
+            );
+    });
+  }
 
   Future<void> _chooseDate() async {
     final firstYear = math.min(2020, date.year);
@@ -445,7 +491,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
       _ => Icons.account_balance_rounded,
     };
     Navigator.pop(
-        context, BudgetAccount(accountName, type, value, icon, _amber));
+        context, BudgetAccount(accountName, type, value, icon, _iris));
   }
 
   @override

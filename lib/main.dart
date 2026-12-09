@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart' as cryptography;
@@ -12,6 +13,7 @@ import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter/rendering.dart'
     show debugPaintBaselinesEnabled, debugPaintTextLayoutBoxes;
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show
         AndroidFlutterLocalNotificationsPlugin,
@@ -110,14 +112,14 @@ void _disableTextDebugOverlays() {
   }());
 }
 
-const _amber = Color(0xFFF2B84B);
-const _mint = Color(0xFF6BD2B0);
-const _coral = Color(0xFFFF887A);
-const _navy = Color(0xFF0F141D);
-const _surface = Color(0xFF181F2B);
-const _surfaceHigh = Color(0xFF222B39);
-const _ink = Color(0xFFF7F4EE);
-const _muted = Color(0xFF9FA9B8);
+const _iris = Color(0xFFB7BFFF);
+const _mint = Color(0xFF79C7B0);
+const _coral = Color(0xFFF5A299);
+const _navy = Color(0xFF10131D);
+const _surface = Color(0xFF1A1E2B);
+const _surfaceHigh = Color(0xFF2C3142);
+const _ink = Color(0xFFF4F5FF);
+const _muted = Color(0xFFA8AFC3);
 const _motionCurve = Cubic(.22, 1, .36, 1);
 const _quickMotion = Duration(milliseconds: 180);
 const _supportedCurrencies = ['BYN', 'RUB', 'USD', 'EUR'];
@@ -129,7 +131,7 @@ String _currencySymbol(String currency) => switch (currency) {
       _ => currency,
     };
 
-String _displayCurrency = _currencySymbol('BYN');
+String _displayCurrency = 'BYN';
 
 const _defaultLockDelay = Duration(seconds: 30);
 
@@ -159,15 +161,17 @@ class _CurrencyMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final markColor = color ?? DefaultTextStyle.of(context).style.color ?? _ink;
+    final symbol = _currencySymbol(_displayCurrency);
+    final scaledSize = MediaQuery.textScalerOf(context).scale(fontSize * .92);
     return SizedBox(
-      width: fontSize * .68,
-      height: fontSize * 1.12,
+      width: scaledSize * .76,
+      height: scaledSize * 1.22,
       child: Center(
         child: material.Text(
-          _displayCurrency,
+          symbol,
+          semanticsLabel: _displayCurrency,
           style: TextStyle(
-            fontFamily:
-                _displayCurrency == String.fromCharCode(0xE901) ? 'nbrb' : null,
+            fontFamily: symbol == String.fromCharCode(0xE901) ? 'nbrb' : null,
             color: markColor,
             fontSize: fontSize * .92,
             height: 1,
@@ -196,7 +200,10 @@ class MoneyText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
+    final effectiveStyle = DefaultTextStyle.of(context)
+        .style
+        .merge(style)
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     return material.Text.rich(
       TextSpan(
         style: effectiveStyle,
@@ -251,12 +258,13 @@ AppLanguage _appLanguage = AppLanguage.russian;
 final _appLanguageNotifier = ValueNotifier<AppLanguage>(_appLanguage);
 
 enum AppLanguage {
-  russian('Русский', 'Русский'),
-  english('English', 'Английский');
+  russian('Русский', 'Русский', '🇷🇺'),
+  english('English', 'Английский', '🇬🇧');
 
-  const AppLanguage(this.label, this.russianLabel);
+  const AppLanguage(this.label, this.russianLabel, this.flag);
   final String label;
   final String russianLabel;
+  final String flag;
 }
 
 String _tr(String source) => _appLanguage == AppLanguage.english
@@ -264,6 +272,46 @@ String _tr(String source) => _appLanguage == AppLanguage.english
     : source;
 
 const _englishStrings = <String, String>{
+  'Он нужен, чтобы учитывать доходы, расходы и переводы.':
+      'An account lets you track income, expenses, and transfers.',
+  'Создать счёт': 'Create account',
+  'Позже': 'Later',
+  'Удалить счёт?': 'Delete account?',
+  'Счёт «{name}» будет удалён.': 'The account “{name}” will be deleted.',
+  'Связанные операции будут удалены: {count}. Это действие нельзя отменить.':
+      'Linked transactions to be deleted: {count}. This action cannot be undone.',
+  'Счёт удалён': 'Account deleted',
+  'Пополнить цель': 'Add to goal',
+  'Введите сумму операции': 'Enter the transaction amount',
+  'Откуда': 'From account',
+  'Куда': 'To account',
+  'Куда поступили': 'Deposit into',
+  'Сохранить операцию': 'Save transaction',
+  'Введите название счёта': 'Enter an account name',
+  'Счёт с таким названием уже есть': 'An account with this name already exists',
+  'Удалить счёт': 'Delete account',
+  'Название счёта слишком длинное': 'The account name is too long',
+  'Введите название цели': 'Enter a goal name',
+  'Введите сумму цели больше нуля': 'Enter a goal amount greater than zero',
+  'Накоплено не может быть отрицательным': 'Saved amount cannot be negative',
+  'Новая цель': 'New goal',
+  'Введите название карты': 'Enter a card name',
+  'Введите название банка': 'Enter the bank name',
+  'Введите полный номер карты': 'Enter the full card number',
+  'Добавить категорию': 'Add category',
+  'Введите PIN из 4 цифр': 'Enter a 4-digit PIN',
+  'Неверный PIN': 'Incorrect PIN',
+  'PIN-коды не совпадают': 'PINs do not match',
+  'Введите PIN': 'Enter PIN',
+  'Повторите PIN': 'Re-enter PIN',
+  'Защитите Coinly': 'Protect Coinly',
+  'Приложение заблокировано': 'Coinly is locked',
+  'Подтвердите код для входа': 'Confirm your sign-in PIN',
+  'Создайте PIN из 4 цифр': 'Create a 4-digit PIN',
+  'Ожидаем подтверждение…': 'Waiting for confirmation…',
+  'Войти по биометрии': 'Sign in with biometrics',
+  'Операции Coinly': 'Coinly transactions',
+  'Операции Coinly в формате {format}': 'Coinly transactions as {format}',
   'Личный бюджет': 'Personal budget',
   'Подтвердите личность для входа в Coinly':
       'Confirm your identity to open Coinly',
@@ -410,7 +458,7 @@ const _englishStrings = <String, String>{
   'Очистить данные приложения': 'Clear app data',
   'Рекомендуем сначала экспортировать данные':
       'We recommend exporting your data first',
-  'Создано nifranchin': 'Created by nifranchin',
+  'создано nifranchin': 'created by nifranchin',
   'PIN должен содержать 4 цифры': 'PIN must contain 4 digits',
   'Старый PIN введён неверно': 'The current PIN is incorrect',
   'Новые PIN-коды не совпадают': 'New PIN codes do not match',
@@ -429,6 +477,10 @@ const _englishStrings = <String, String>{
   'Доходы': 'Income',
   'Расходы': 'Expenses',
   'Быстрые действия': 'Quick actions',
+  'За месяц': 'This month',
+  'Баланс скрыт': 'Balance hidden',
+  'Цели': 'Goals',
+  'Шаблоны': 'Templates',
   'Добавить шаблон': 'Add template',
   'Редактировать шаблон': 'Edit template',
   'Новый шаблон расхода': 'New expense template',
@@ -475,6 +527,7 @@ const _englishStrings = <String, String>{
   'История операций': 'Transaction history',
   'Добавить счёт': 'Add account',
   'Создать первый счёт': 'Create your first account',
+  'Добавить расход': 'Add expense',
   'Реквизиты карт': 'Card details',
   'Добавить реквизиты карты': 'Add card details',
   'Копировать номер карты': 'Copy card number',
@@ -490,6 +543,8 @@ const _englishStrings = <String, String>{
   'Номер карты': 'Card number',
   '16–19 цифр': '16–19 digits',
   'Срок действия': 'Expiry date',
+  'Введите срок в формате ММ/ГГ': 'Enter the expiry date as MM/YY',
+  'Удалить реквизиты карты?': 'Delete these card details?',
   'Например, Обучение': 'For example, Education',
   'Комментарий (необязательно)': 'Comment (optional)',
   'Название': 'Name',
@@ -577,6 +632,12 @@ const _englishStrings = <String, String>{
   'дек': 'Dec',
   'Категория с таким названием уже есть':
       'A category with this name already exists',
+  'Удалить категорию?': 'Delete category?',
+  'Существующие операции сохранят эту категорию. Для связанных шаблонов нужно будет выбрать другую.':
+      'Existing transactions will keep this category. Choose another category for any templates using it.',
+  'Категория шаблона удалена. Выберите другую.':
+      'The template’s category was deleted. Choose another one.',
+  'PIN-код, 4 цифры': 'PIN, 4 digits',
   'Накопление': 'Savings',
   'Неделя': 'Week',
   'Месяц': 'Month',
@@ -615,6 +676,7 @@ const _englishStrings = <String, String>{
   'Скрывать суммы на виджетах': 'Hide amounts on widgets',
   'Оформление': 'Appearance',
   'Тёмная тема': 'Dark theme',
+  'Светлая тема': 'Light theme',
   'Не удалось сохранить данные': 'Could not save data',
   'Цель с таким названием уже есть': 'A goal with this name already exists',
   'Накоплено меньше суммы пополнений со счетов':
@@ -807,8 +869,15 @@ class CoinlyApp extends StatefulWidget {
   State<CoinlyApp> createState() => _CoinlyAppState();
 }
 
-class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
+class _CoinlyAppState extends State<CoinlyApp>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late bool _dark;
+  bool? _pendingTheme;
+  late bool _mistDark = _dark;
+  late final _themeMist = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 720),
+  )..addListener(_applyThemeAtCover);
   bool _showLaunchSplash = true;
   late bool _hasPin;
   late bool _unlocked;
@@ -855,6 +924,7 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _themeMist.dispose();
     super.dispose();
   }
 
@@ -977,8 +1047,29 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
   }
 
   void _toggleTheme() {
-    setState(() => _dark = !_dark);
-    unawaited(widget.storage.saveDarkTheme(_dark));
+    if (_themeMist.isAnimating) return;
+    final dark = !_dark;
+    final navigationContext = _navigatorKey.currentContext;
+    if (navigationContext != null &&
+        MediaQuery.disableAnimationsOf(navigationContext)) {
+      _commitTheme(dark);
+      return;
+    }
+    _mistDark = dark;
+    _pendingTheme = dark;
+    _themeMist.forward(from: 0);
+  }
+
+  void _applyThemeAtCover() {
+    final dark = _pendingTheme;
+    if (dark == null || _themeMist.value < _ThemeMistPainter.coverAt) return;
+    _pendingTheme = null;
+    _commitTheme(dark);
+  }
+
+  void _commitTheme(bool dark) {
+    setState(() => _dark = dark);
+    unawaited(widget.storage.saveDarkTheme(dark));
   }
 
   Future<void> _applyRestoredBackup(
@@ -1048,11 +1139,30 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
     return MaterialApp(
       navigatorKey: _navigatorKey,
       title: 'Coinly',
+      locale: Locale(_language == AppLanguage.english ? 'en' : 'ru'),
+      supportedLocales: const [Locale('ru'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: _coinlyTheme(_dark),
+      themeAnimationDuration: Duration.zero,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: _systemBars(_dark),
-        child: child!,
+        child: AnimatedBuilder(
+          animation: _themeMist,
+          child: child,
+          builder: (context, child) => Stack(
+            fit: StackFit.expand,
+            children: [
+              child!,
+              if (_themeMist.isAnimating)
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: _ThemeMistPainter(_themeMist.value, _mistDark),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
       home: _showLaunchSplash
           ? const LaunchSplashPage()
@@ -1153,6 +1263,7 @@ class CoinlyHome extends StatefulWidget {
 
 class _CoinlyHomeState extends State<CoinlyHome> {
   int _tab = 0;
+  final _visitedTabs = {0};
   DateTime? _firstBackPressAt;
   late List<MoneyTransaction> _transactions;
   late double _balance;
@@ -1186,8 +1297,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     _goals = data.goals;
     _quickExpenses = List.of(data.quickExpenses);
     _currency = data.currency;
-    _displayCurrency = _currencySymbol(_currency);
-    _cards = widget.initialCards ?? [];
+    _displayCurrency = _currency;
+    _cards = [...?widget.initialCards];
     _tourActive = widget.startInterfaceTour;
     if (!_tourActive &&
         (widget.initialData == null || widget.initialCards == null)) {
@@ -1345,14 +1456,10 @@ class _CoinlyHomeState extends State<CoinlyHome> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircleAvatar(
-                  radius: 25,
-                  backgroundColor: _amber.withValues(alpha: .18),
-                  child: const Icon(
-                    Icons.account_balance_wallet_outlined,
-                    color: _amber,
-                    size: 27,
-                  ),
+                const _OptionIcon(
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: _iris,
+                  size: 50,
                 ),
                 const SizedBox(height: 16),
                 const Text(
@@ -1387,7 +1494,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         ),
       ),
     );
-    if (shouldOpenAccounts == true && mounted) _changeTab(2);
+    if (shouldOpenAccounts == true && mounted) await _addAccount();
   }
 
   Future<void> _addTransaction([
@@ -1406,6 +1513,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         accounts: _accounts,
         categories: _categories,
       ),
+      scrollContent: false,
     );
     final created = result?.transaction;
     if (created == null || !mounted) return;
@@ -1554,6 +1662,14 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       await _cancelGoalDeposit(transaction);
       return;
     }
+    if (_accounts.isEmpty) {
+      await _showCreateFirstAccountPrompt();
+      if (!mounted ||
+          _accounts.isEmpty ||
+          !_transactions.contains(transaction)) {
+        return;
+      }
+    }
     final result = await _showCoinlySheet<TransactionEditorResult>(
       context,
       (_) => AddTransactionSheet(
@@ -1562,6 +1678,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         categories: _categories,
         transaction: transaction,
       ),
+      scrollContent: false,
     );
     if (result == null) return;
     if (!mounted) return;
@@ -1665,12 +1782,16 @@ class _CoinlyHomeState extends State<CoinlyHome> {
             item.kind != TransactionKind.debt &&
             (item.account == account.name || item.fromAccount == account.name))
         .toList();
+    final description =
+        _tr('Счёт «{name}» будет удалён.').replaceAll('{name}', account.name);
+    final linked = _tr(
+      'Связанные операции будут удалены: {count}. Это действие нельзя отменить.',
+    ).replaceAll('{count}', '${linkedTransactions.length}');
     final confirmed = await _confirmCoinlyAction(
       context,
       title: 'Удалить счёт?',
-      description: linkedTransactions.isEmpty
-          ? 'Счёт «${account.name}» будет удалён.'
-          : 'Вместе со счётом «${account.name}» будут удалены связанные операции: ${linkedTransactions.length}. Это действие нельзя отменить.',
+      description:
+          linkedTransactions.isEmpty ? description : '$description $linked',
       confirmLabel: 'Удалить',
       icon: Icons.delete_outline_rounded,
       destructive: true,
@@ -1804,9 +1925,17 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     });
   }
 
-  void _deleteCard(CardDetails card) {
+  Future<void> _deleteCard(CardDetails card) async {
+    final confirmed = await _confirmCoinlyAction(
+      context,
+      title: 'Удалить реквизиты карты?',
+      confirmLabel: 'Удалить',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
+    );
+    if (!mounted || confirmed != true || !_cards.contains(card)) return;
     setState(() => _cards.remove(card));
-    _persist();
+    await _persist();
   }
 
   Future<void> _addGoal() async {
@@ -1999,14 +2128,15 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   }
 
   void _changeTab(int value) {
-    if (!_tourActive) {
-      setState(() => _tab = value);
+    if (_tab == value || (_tourActive && !(_tourStep == 3 && value == 1))) {
       return;
     }
-    if (_tourStep == 3 && value == 1) {
-      setState(() => _tab = value);
-      _activateTourStep(4);
-    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _tab = value;
+      _visitedTabs.add(value);
+    });
+    if (_tourActive) _activateTourStep(4);
   }
 
   void _onPopInvoked(bool didPop, Object? result) {
@@ -2080,6 +2210,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       _quickExpenses = [];
       _cards = [];
       _tab = 0;
+      _visitedTabs.removeWhere((index) => index != 0);
       _tourActive = false;
       _tourCompleting = false;
       _syncBalance();
@@ -2115,13 +2246,15 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onDepositGoal: _depositToGoal,
         onShowAll: () => _changeTab(1),
         onShowAccounts: () => _changeTab(2),
+        onCreateFirstAccount: _addAccount,
+        onEditTransaction: _editTransaction,
         onSettings: _openSettings,
       ),
       TransactionsPage(
         tourTransactionKey: _tourActive ? _tourTransactionKey : null,
         transactions: _transactions.where((item) => item.movesMoney).toList(),
         onEdit: _editTransaction,
-        categories: _categories,
+        categories: _categoriesWithHistory(_categories, _transactions),
         accounts: _accounts,
       ),
       AccountsPage(
@@ -2153,8 +2286,41 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       onPopInvokedWithResult: _onPopInvoked,
       child: Stack(children: [
         Scaffold(
-          body: SafeArea(
-            child: RepaintBoundary(key: ValueKey(_tab), child: pages[_tab]),
+          extendBody: !_tourActive,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              SafeArea(
+                bottom: false,
+                child: ExcludeSemantics(
+                  excluding: _tourActive,
+                  child: IndexedStack(
+                    index: _tab,
+                    sizing: StackFit.expand,
+                    children: [
+                      for (final (index, page) in pages.indexed)
+                        if (_visitedTabs.contains(index))
+                          TickerMode(
+                            enabled: index == _tab,
+                            child: ExcludeFocus(
+                              excluding: index != _tab || _tourActive,
+                              child: RepaintBoundary(child: page),
+                            ),
+                          )
+                        else
+                          const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ),
+              if (_tourActive && !_tourCompleting)
+                _InterfaceTourOverlay(
+                  step: _tourStep,
+                  ready: _tourStepReady,
+                  target: _tourTarget,
+                  onAdvance: _advanceTour,
+                ),
+            ],
           ),
           bottomNavigationBar: RepaintBoundary(
             child: _NavBar(
@@ -2166,19 +2332,6 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         ),
         if (_tourCompleting)
           const Positioned.fill(child: ModalBarrier(dismissible: false)),
-        if (_tourActive && !_tourCompleting)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: MediaQuery.viewPaddingOf(context).bottom + 82,
-            child: _InterfaceTourOverlay(
-              step: _tourStep,
-              ready: _tourStepReady,
-              target: _tourTarget,
-              onAdvance: _advanceTour,
-            ),
-          ),
       ]),
     );
   }
@@ -2285,8 +2438,9 @@ class _CoinlyHomeState extends State<CoinlyHome> {
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final fileName = 'coinly-operations-$date.${format.extension}';
       await SharePlus.instance.share(ShareParams(
-        title: 'Операции Coinly',
-        text: 'Операции Coinly в формате ${format.label}',
+        title: _tr('Операции Coinly'),
+        text: _tr('Операции Coinly в формате {format}')
+            .replaceAll('{format}', format.label),
         files: [
           XFile.fromData(
             Uint8List.fromList(utf8.encode(_transactionsExportText(format))),
@@ -2463,7 +2617,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         _goals = imported.goals;
         _quickExpenses = List.of(imported.quickExpenses);
         _currency = imported.currency;
-        _displayCurrency = _currencySymbol(imported.currency);
+        _displayCurrency = imported.currency;
       });
       await _persist();
       if (mounted) _showNotice(context, 'Данные импортированы');
@@ -2544,7 +2698,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   Future<void> _changeCurrency(String currency) async {
     setState(() {
       _currency = currency;
-      _displayCurrency = _currencySymbol(currency);
+      _displayCurrency = currency;
     });
     await _persist();
   }
@@ -2600,7 +2754,9 @@ class PageFrame extends StatelessWidget {
         behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
         child: SingleChildScrollView(
           controller: controller,
-          padding: padding,
+          padding: padding.add(EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          )),
           child: child,
         ),
       );
@@ -2626,26 +2782,6 @@ class AppPageRoute<T> extends PageRouteBuilder<T> {
                       child: child,
                     ),
         );
-}
-
-class PressScale extends StatelessWidget {
-  const PressScale(
-      {super.key,
-      required this.child,
-      required this.onTap,
-      required this.radius});
-  final Widget child;
-  final VoidCallback onTap;
-  final double radius;
-  @override
-  Widget build(BuildContext context) => Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(radius),
-          child: child,
-        ),
-      );
 }
 
 class SelectorOption<T> {
@@ -2690,9 +2826,7 @@ class PillSelector<T> extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
                     decoration: BoxDecoration(
-                      color: selected
-                          ? colors.primary.withValues(alpha: .13)
-                          : null,
+                      color: selected ? colors.primaryContainer : null,
                       borderRadius: BorderRadius.circular(13),
                     ),
                     child: Text(
@@ -2702,8 +2836,9 @@ class PillSelector<T> extends StatelessWidget {
                         fontSize: 12,
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
-                        color:
-                            selected ? colors.primary : colors.onSurfaceVariant,
+                        color: selected
+                            ? colors.onPrimaryContainer
+                            : colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -2815,17 +2950,22 @@ class TransactionTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
         child: Row(
           children: [
-            _OptionIcon(icon: item.icon, color: item.color),
+            _OptionIcon(icon: item.icon, color: item.color, size: 40),
             const SizedBox(width: 12),
             Expanded(
               flex: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item.title,
+                  material.Text(
+                      item.kind == TransactionKind.expense
+                          ? item.title == item.categoryName
+                              ? _categoryLabel(item.title, item.icon)
+                              : item.title
+                          : _tr(item.title),
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(
@@ -2847,7 +2987,7 @@ class TransactionTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(
+            Expanded(
               flex: 2,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -2876,8 +3016,12 @@ class TransactionTile extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.child, this.padding = const EdgeInsets.all(16)});
+  const _Card(
+      {required this.child,
+      this.onTap,
+      this.padding = const EdgeInsets.all(16)});
   final Widget child;
+  final VoidCallback? onTap;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -2885,7 +3029,10 @@ class _Card extends StatelessWidget {
         color: Theme.of(context).colorScheme.surface,
         shape: _panelShape(context),
         clipBehavior: Clip.antiAlias,
-        child: Padding(padding: padding, child: child),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
       );
 }
 
@@ -2904,7 +3051,12 @@ class _SectionTitle extends StatelessWidget {
             ),
           ),
           if (action.isNotEmpty && onTap != null)
-            TextButton(onPressed: onTap, child: Text(action)),
+            TextButton.icon(
+              onPressed: onTap,
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+              label: Text(action),
+            ),
         ],
       );
 }
@@ -2933,85 +3085,137 @@ class _NavBar extends StatelessWidget {
     ];
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return ColoredBox(
-      color: theme.scaffoldBackgroundColor,
+    final background = theme.scaffoldBackgroundColor;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [background.withValues(alpha: 0), background],
+          stops: const [0, .76],
+        ),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-          child: Material(
-            color: colors.surface,
-            shape: _panelShape(context, radius: 22),
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              height: 68,
-              child: Row(
-                children: List.generate(items.length, (i) {
-                  final current = index == i;
-                  final highlighted = highlightedIndex == i;
-                  final label = items[i].$3;
-                  final color =
-                      current ? colors.primary : colors.onSurfaceVariant;
-                  return Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: current,
-                      label: _tr(label),
-                      excludeSemantics: true,
-                      onTap: () => onChanged(i),
-                      child: InkWell(
-                        onTap: () => onChanged(i),
-                        borderRadius: BorderRadius.circular(18),
-                        splashFactory: NoSplash.splashFactory,
-                        highlightColor: Colors.transparent,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            AnimatedContainer(
-                              duration: _motionDuration(context, _quickMotion),
-                              curve: _motionCurve,
-                              width: 42,
-                              height: 29,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: current || highlighted
-                                    ? colors.primary.withValues(alpha: .14)
-                                    : null,
-                                border: highlighted
-                                    ? Border.all(color: colors.primary)
-                                    : null,
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                              child: Icon(
-                                current ? items[i].$2 : items[i].$1,
-                                color: color,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 2),
-                              child: Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: current
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: color,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [
+                BoxShadow(
+                  color: _navy.withValues(alpha: .14),
+                  blurRadius: 24,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Material(
+                  color: colors.surface.withValues(alpha: .90),
+                  shape: _panelShape(context, radius: 26),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final scaler = MediaQuery.textScalerOf(context);
+                      final textStyle = theme.textTheme.labelMedium!.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      );
+                      final widths = items.map((item) {
+                        final painter = TextPainter(
+                          text: TextSpan(text: _tr(item.$3), style: textStyle),
+                          textScaler: scaler,
+                          textDirection: Directionality.of(context),
+                        )..layout();
+                        final width = painter.width;
+                        painter.dispose();
+                        return width + 10;
+                      }).toList();
+                      final compact = widths.reduce(math.max) >
+                          constraints.maxWidth / items.length;
+                      final destinations = [
+                        for (final (i, item) in items.indexed)
+                          Expanded(
+                            flex: compact ? math.max(48, widths[i].ceil()) : 1,
+                            child: Semantics(
+                              button: true,
+                              selected: index == i,
+                              label: _tr(item.$3),
+                              excludeSemantics: true,
+                              onTap: () => onChanged(i),
+                              child: InkWell(
+                                onTap: () => onChanged(i),
+                                borderRadius: BorderRadius.circular(18),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: compact ? 4 : 9,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AnimatedContainer(
+                                        duration: _motionDuration(
+                                            context, _quickMotion),
+                                        curve: _motionCurve,
+                                        width: 46,
+                                        height: 30,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: index == i ||
+                                                  highlightedIndex == i
+                                              ? colors.primaryContainer
+                                              : null,
+                                          border: highlightedIndex == i
+                                              ? Border.all(
+                                                  color: colors.primary)
+                                              : null,
+                                          borderRadius:
+                                              BorderRadius.circular(15),
+                                        ),
+                                        child: Icon(
+                                          index == i ? item.$2 : item.$1,
+                                          color: index == i
+                                              ? colors.primary
+                                              : colors.onSurfaceVariant,
+                                          size: 20,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        item.$3,
+                                        textAlign: TextAlign.center,
+                                        style: textStyle.copyWith(
+                                          fontWeight: index == i
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: index == i
+                                              ? colors.primary
+                                              : colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
+                          ),
+                      ];
+                      return compact
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(children: destinations.take(3).toList()),
+                                Row(children: destinations.skip(3).toList()),
+                              ],
+                            )
+                          : Row(children: destinations);
+                    },
+                  ),
+                ),
               ),
             ),
           ),

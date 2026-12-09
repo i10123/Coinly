@@ -226,7 +226,7 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _SheetOption(
                 icon: Icons.currency_exchange_rounded,
-                color: _amber,
+                color: _iris,
                 label: Text(currency),
                 trailing: _selectionMark(context, currency == _currency),
                 onTap: () => Navigator.pop(context, currency),
@@ -241,15 +241,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _selectLanguage() async {
-    final selected = await showDialog<AppLanguage>(
+    final selected = await _showLanguagePicker(
       context: context,
-      animationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      builder: (context) => _LanguagePickerDialog(
-        title: 'Язык интерфейса',
-        selected: _language,
-      ),
+      title: 'Язык интерфейса',
+      selected: _language,
     );
     if (!mounted || selected == null || selected == _language) return;
     setState(() => _language = selected);
@@ -273,7 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _SheetOption(
                 icon: Icons.schedule_rounded,
-                color: _amber,
+                color: _iris,
                 label: Text(_lockDelayLabel(delay)),
                 trailing: _selectionMark(context, delay == _lockDelay),
                 onTap: () => Navigator.pop(context, delay),
@@ -312,171 +307,184 @@ class _SettingsPageState extends State<SettingsPage> {
               if (widget.onThemeChanged != null) ...[
                 Text('Оформление', style: labelStyle),
                 const SizedBox(height: 10),
-                _Card(
-                  padding: EdgeInsets.zero,
-                  child: SwitchListTile.adaptive(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    secondary: _OptionIcon(
-                      icon: Icons.dark_mode_outlined,
-                      color: theme.colorScheme.primary,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _ThemeChoice(
+                        dark: false,
+                        selected: theme.brightness == Brightness.light,
+                        onTap: widget.onThemeChanged!,
+                      ),
                     ),
-                    title:
-                        Text('Тёмная тема', style: theme.textTheme.titleSmall),
-                    value: theme.brightness == Brightness.dark,
-                    onChanged: (_) => widget.onThemeChanged?.call(),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ThemeChoice(
+                        dark: true,
+                        selected: theme.brightness == Brightness.dark,
+                        onTap: widget.onThemeChanged!,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 24),
               ],
               Text('Безопасность', style: labelStyle),
               const SizedBox(height: 10),
-              _SettingsRow(
-                icon: Icons.password_rounded,
-                color: _amber,
-                title: _hasPin ? 'Изменить PIN-код' : 'Установить PIN-код',
-                subtitle: _hasPin
-                    ? 'Код состоит из 4 цифр'
-                    : 'Защита входа не включена',
-                onTap: _managePin,
-              ),
-              if (_hasPin) ...[
-                const SizedBox(height: 10),
+              _SettingsGroup(children: [
                 _SettingsRow(
-                  icon: Icons.lock_open_rounded,
-                  color: _coral,
-                  title: 'Отключить PIN-код',
-                  subtitle: 'Потребуется текущий PIN-код',
-                  onTap: _removePin,
+                  icon: Icons.password_rounded,
+                  color: _iris,
+                  title: _hasPin ? 'Изменить PIN-код' : 'Установить PIN-код',
+                  subtitle: _hasPin
+                      ? 'Код состоит из 4 цифр'
+                      : 'Защита входа не включена',
+                  onTap: _managePin,
                 ),
-              ],
-              const SizedBox(height: 10),
-              _SettingsSwitchRow(
-                icon: Icons.fingerprint_rounded,
-                color: _hasPin ? _mint : secondary,
-                title: 'Вход по биометрии',
-                subtitle: !_hasPin
-                    ? 'Установите PIN-код, чтобы включить'
-                    : _checkingBiometrics
-                        ? 'Проверяем доступность…'
-                        : _biometricsAvailable
-                            ? 'Использует способ, настроенный на устройстве'
-                            : 'Не настроена на этом устройстве',
-                value: _hasPin && _biometricsEnabled,
-                onChanged:
-                    _hasPin && !_checkingBiometrics ? _toggleBiometrics : null,
-              ),
-              if (_hasPin) ...[
-                const SizedBox(height: 10),
-                Text(
-                  'Если биометрия недоступна, для входа используется PIN.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+                if (_hasPin) ...[
+                  _SettingsRow(
+                    icon: Icons.lock_open_rounded,
+                    color: _coral,
+                    title: 'Отключить PIN-код',
+                    subtitle: 'Потребуется текущий PIN-код',
+                    onTap: _removePin,
+                  ),
+                ],
+                _SettingsSwitchRow(
+                  icon: Icons.fingerprint_rounded,
+                  color: _hasPin ? _mint : secondary,
+                  title: 'Вход по биометрии',
+                  subtitle: !_hasPin
+                      ? 'Установите PIN-код, чтобы включить'
+                      : _checkingBiometrics
+                          ? 'Проверяем доступность…'
+                          : _biometricsAvailable
+                              ? 'Использует способ, настроенный на устройстве'
+                              : 'Не настроена на этом устройстве',
+                  value: _hasPin && _biometricsEnabled,
+                  onChanged: _hasPin && !_checkingBiometrics
+                      ? _toggleBiometrics
+                      : null,
                 ),
-                const SizedBox(height: 10),
-                _SettingsRow(
-                  icon: Icons.timer_outlined,
-                  color: theme.colorScheme.tertiary,
-                  title: 'Блокировать после выхода',
-                  subtitle: _lockDelayLabel(_lockDelay),
-                  onTap: _selectLockDelay,
-                ),
-              ],
+                if (_hasPin) ...[
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Text(
+                      'Если биометрия недоступна, для входа используется PIN.',
+                      style:
+                          theme.textTheme.bodySmall?.copyWith(color: secondary),
+                    ),
+                  ),
+                  _SettingsRow(
+                    icon: Icons.timer_outlined,
+                    color: theme.colorScheme.tertiary,
+                    title: 'Блокировать после выхода',
+                    subtitle: _lockDelayLabel(_lockDelay),
+                    onTap: _selectLockDelay,
+                  ),
+                ],
+              ]),
               if (_homeWidgetsSupported) ...[
                 const SizedBox(height: 24),
                 Text('Виджеты и напоминания', style: labelStyle),
                 const SizedBox(height: 10),
-                _SettingsSwitchRow(
-                  icon: Icons.widgets_outlined,
-                  color: _mint,
-                  title: 'Скрывать суммы на виджетах',
-                  subtitle: 'Виджеты видны без PIN-кода',
-                  value: _widgetAmountsHidden,
-                  onChanged: (value) async {
-                    setState(() => _widgetAmountsHidden = value);
-                    await widget.onWidgetAmountsHiddenChanged?.call(value);
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SettingsSwitchRow(
-                  icon: Icons.notifications_none_rounded,
-                  color: _amber,
-                  title: 'Напоминание вечером',
-                  subtitle: 'Если за день нет ни одной операции',
-                  value: _reminderEnabled,
-                  onChanged: (value) =>
-                      _changeReminder(value, _reminderMinutes),
-                ),
-                if (_reminderEnabled) ...[
-                  const SizedBox(height: 10),
-                  _SettingsRow(
-                    icon: Icons.schedule_rounded,
-                    color: _amber,
-                    title: 'Время напоминания',
-                    subtitle: reminderTimeLabel(_reminderMinutes),
-                    onTap: _selectReminderTime,
+                _SettingsGroup(children: [
+                  _SettingsSwitchRow(
+                    icon: Icons.widgets_outlined,
+                    color: _mint,
+                    title: 'Скрывать суммы на виджетах',
+                    subtitle: 'Виджеты видны без PIN-кода',
+                    value: _widgetAmountsHidden,
+                    onChanged: (value) async {
+                      setState(() => _widgetAmountsHidden = value);
+                      await widget.onWidgetAmountsHiddenChanged?.call(value);
+                    },
                   ),
-                ],
+                  _SettingsSwitchRow(
+                    icon: Icons.notifications_none_rounded,
+                    color: _iris,
+                    title: 'Напоминание вечером',
+                    subtitle: 'Если за день нет ни одной операции',
+                    value: _reminderEnabled,
+                    onChanged: (value) =>
+                        _changeReminder(value, _reminderMinutes),
+                  ),
+                  if (_reminderEnabled) ...[
+                    _SettingsRow(
+                      icon: Icons.schedule_rounded,
+                      color: _iris,
+                      title: 'Время напоминания',
+                      subtitle: reminderTimeLabel(_reminderMinutes),
+                      onTap: _selectReminderTime,
+                    ),
+                  ],
+                ]),
               ],
               const SizedBox(height: 24),
               Text('Данные', style: labelStyle),
               const SizedBox(height: 10),
-              _SettingsRow(
-                icon: Icons.currency_exchange_rounded,
-                color: theme.colorScheme.tertiary,
-                title: 'Основная валюта',
-                subtitle: _currency,
-                onTap: _selectCurrency,
-              ),
-              const SizedBox(height: 10),
-              _SettingsRow(
-                icon: Icons.language_rounded,
-                color: theme.colorScheme.tertiary,
-                title: 'Язык интерфейса',
-                subtitle: _language.label,
-                onTap: _selectLanguage,
-              ),
-              const SizedBox(height: 10),
-              _SettingsRow(
-                icon: Icons.file_upload_outlined,
-                color: _mint,
-                title: 'Экспортировать данные',
-                subtitle: 'Сохранить данные, карты и настройки под паролем',
-                onTap: _handlingBackup
-                    ? null
-                    : () => _handleBackup(widget.onExportData),
-              ),
-              const SizedBox(height: 10),
-              _SettingsRow(
-                icon: Icons.share_rounded,
-                color: theme.colorScheme.tertiary,
-                title: 'Поделиться операциями',
-                subtitle: 'CSV, TXT или Markdown',
-                onTap: _handlingBackup
-                    ? null
-                    : () => _handleBackup(widget.onShareTransactions),
-              ),
-              const SizedBox(height: 10),
-              _SettingsRow(
-                icon: Icons.file_download_outlined,
-                color: _amber,
-                title: 'Импортировать данные',
-                subtitle: 'Выбрать резервную копию Coinly (.json)',
-                onTap: _handlingBackup
-                    ? null
-                    : () => _handleBackup(widget.onImportData),
-              ),
+              _SettingsGroup(children: [
+                _SettingsRow(
+                  icon: Icons.currency_exchange_rounded,
+                  color: theme.colorScheme.tertiary,
+                  title: 'Основная валюта',
+                  subtitle: _currency,
+                  onTap: _selectCurrency,
+                ),
+                _SettingsRow(
+                  icon: Icons.language_rounded,
+                  color: theme.colorScheme.tertiary,
+                  title: 'Язык интерфейса',
+                  subtitle: _language.label,
+                  onTap: _selectLanguage,
+                ),
+                _SettingsRow(
+                  icon: Icons.file_upload_outlined,
+                  color: _mint,
+                  title: 'Экспортировать данные',
+                  subtitle: 'Сохранить данные, карты и настройки под паролем',
+                  onTap: _handlingBackup
+                      ? null
+                      : () => _handleBackup(widget.onExportData),
+                ),
+                _SettingsRow(
+                  icon: Icons.share_rounded,
+                  color: theme.colorScheme.tertiary,
+                  title: 'Поделиться операциями',
+                  subtitle: 'CSV, TXT или Markdown',
+                  onTap: _handlingBackup
+                      ? null
+                      : () => _handleBackup(widget.onShareTransactions),
+                ),
+                _SettingsRow(
+                  icon: Icons.file_download_outlined,
+                  color: _iris,
+                  title: 'Импортировать данные',
+                  subtitle: 'Выбрать резервную копию Coinly (.json)',
+                  onTap: _handlingBackup
+                      ? null
+                      : () => _handleBackup(widget.onImportData),
+                ),
+              ]),
               const SizedBox(height: 16),
-              _SettingsRow(
-                icon: Icons.delete_forever_outlined,
-                color: _coral,
-                title: 'Очистить данные приложения',
-                subtitle: 'Рекомендуем сначала экспортировать данные',
-                onTap: widget.onClearData,
-              ),
+              _SettingsGroup(children: [
+                _SettingsRow(
+                  icon: Icons.delete_forever_outlined,
+                  color: _coral,
+                  title: 'Очистить данные приложения',
+                  subtitle: 'Рекомендуем сначала экспортировать данные',
+                  onTap: widget.onClearData,
+                ),
+              ]),
               const SizedBox(height: 22),
               //noinspection SpellCheckingInspection
-              Text(
-                'Создано nifranchin',
-                style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+              Center(
+                child: Text(
+                  'создано nifranchin',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+                ),
               ),
             ],
           ),
@@ -484,6 +492,96 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+class _ThemeChoice extends StatelessWidget {
+  const _ThemeChoice({
+    required this.dark,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final bool dark, selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final preview = dark ? _surface : const Color(0xFFF2F3F9);
+    final border = _panelShape(context).copyWith(
+      side:
+          BorderSide(color: selected ? colors.primary : colors.outlineVariant),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: colors.surface,
+        shape: border,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: selected ? null : onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: 55,
+                  width: double.infinity,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: preview,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(
+                      dark
+                          ? Icons.dark_mode_outlined
+                          : Icons.light_mode_outlined,
+                      color: dark ? _iris : const Color(0xFF434BC4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(
+                    child: Text(
+                      dark ? 'Тёмная тема' : 'Светлая тема',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                  if (selected)
+                    Icon(Icons.check_circle_rounded,
+                        color: colors.primary, size: 17),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (final (index, child) in children.indexed) ...[
+              if (index > 0)
+                const Divider(height: 1, indent: 64, endIndent: 14),
+              child,
+            ],
+          ],
+        ),
+      );
 }
 
 class _SettingsSwitchRow extends StatelessWidget {
@@ -504,17 +602,21 @@ class _SettingsSwitchRow extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => _SettingsRow(
-        icon: icon,
-        color: color,
-        title: title,
-        subtitle: subtitle,
-        trailing: Switch.adaptive(
-          value: value,
-          activeThumbColor: _accentFor(context, color),
-          onChanged: onChanged,
-        ),
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SwitchListTile.adaptive(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      secondary: _OptionIcon(icon: icon, color: color),
+      title: Text(title,
+          style: theme.textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w800)),
+      subtitle: Text(subtitle,
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+      value: value,
+      onChanged: onChanged,
+    );
+  }
 }
 
 class _SettingsRow extends StatelessWidget {
@@ -524,7 +626,6 @@ class _SettingsRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.onTap,
-    this.trailing,
   });
 
   final IconData icon;
@@ -532,36 +633,28 @@ class _SettingsRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Material(
-      color: colors.surface,
-      shape: _panelShape(context),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        onTap: onTap,
-        leading: _OptionIcon(icon: icon, color: color),
-        title: Text(
-          title,
-          style:
-              theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: theme.textTheme.bodySmall
-              ?.copyWith(color: colors.onSurfaceVariant),
-        ),
-        trailing: trailing ??
-            Icon(
-              Icons.chevron_right_rounded,
-              color:
-                  onTap == null ? theme.disabledColor : colors.onSurfaceVariant,
-            ),
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      onTap: onTap,
+      leading: _OptionIcon(icon: icon, color: color),
+      title: Text(
+        title,
+        style:
+            theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      subtitle: Text(
+        subtitle,
+        style:
+            theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+      ),
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        color: onTap == null ? theme.disabledColor : colors.onSurfaceVariant,
       ),
     );
   }
@@ -742,7 +835,7 @@ class _PinChangePageState extends State<PinChangePage>
       appBar: AppBar(),
       body: _PinPanel(
         icon: Icons.password_rounded,
-        accent: _amber,
+        accent: _iris,
         title: title,
         subtitle: subtitle,
         children: [
@@ -909,28 +1002,35 @@ class _PinPanel extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 380),
-            child: _SummaryCard(
-              accent: accent,
+            child: _Card(
+              padding: EdgeInsets.zero,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(child: _OptionIcon(icon: icon, color: accent)),
-                  const SizedBox(height: 14),
-                  Text(
-                    title,
-                    style: theme.textTheme.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                    textAlign: TextAlign.center,
+                  _Cover(
+                    child: Column(
+                      children: [
+                        Icon(icon, color: accent, size: 30),
+                        const SizedBox(height: 12),
+                        Text(title,
+                            style: theme.textTheme.headlineSmall
+                                ?.copyWith(color: _ink),
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 6),
+                        Text(subtitle,
+                            style: const TextStyle(color: Color(0xFFDCE0FA)),
+                            textAlign: TextAlign.center),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    subtitle,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                    textAlign: TextAlign.center,
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  ...children,
                 ],
               ),
             ),
@@ -1014,10 +1114,7 @@ class _PinCellsFieldState extends State<PinCellsField> {
       ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 262, minHeight: 62),
         child: Stack(children: [
-          Semantics(
-            textField: true,
-            obscured: true,
-            label: _tr('PIN-код, 4 цифры'),
+          ExcludeSemantics(
             child: IgnorePointer(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1068,7 +1165,8 @@ class _PinCellsFieldState extends State<PinCellsField> {
           // A full-size transparent native field makes the Android keyboard
           // appear reliably while no PIN digit or cursor is ever visible.
           Positioned.fill(
-            child: ExcludeSemantics(
+            child: Semantics(
+              label: _tr('PIN-код, 4 цифры'),
               child: TextField(
                 controller: widget.controller,
                 focusNode: _focusNode,
@@ -1246,7 +1344,7 @@ class _PinGateState extends State<PinGate> with _PinLockTimer<PinGate> {
     return Scaffold(
       body: _PinPanel(
         icon: Icons.lock_rounded,
-        accent: _amber,
+        accent: _iris,
         title: title,
         subtitle: subtitle,
         children: [

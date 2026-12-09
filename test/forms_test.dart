@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:coinly/main.dart' as coinly;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,5 +180,56 @@ void main() {
         tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
     expect(picker.initialDate, date);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Editing an expense keeps a category removed from the catalog',
+      (tester) async {
+    final account = _account(10);
+    final transaction = coinly.MoneyTransaction(
+      'Кофе',
+      '',
+      -5,
+      Icons.local_cafe_rounded,
+      Colors.orange,
+      account: account.name,
+      category: 'Старая категория',
+    );
+    coinly.TransactionEditorResult? result;
+    await _openForm<coinly.TransactionEditorResult>(
+      tester,
+      coinly.AddTransactionSheet(
+        initial: transaction.kind,
+        accounts: [account],
+        categories: [
+          coinly.FinanceCategory('Покупки', Icons.wallet, Colors.orange)
+        ],
+        transaction: transaction,
+      ),
+      (value) => result = value,
+    );
+    final save = find.text('Сохранить операцию');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(result?.transaction?.categoryName, 'Старая категория');
+  });
+
+  testWidgets('PIN exposes an editable obscured field to accessibility',
+      (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: coinly.PinCellsField(controller: controller, onSubmitted: (_) {}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final field =
+        tester.getSemantics(find.byType(TextField)).getSemanticsData();
+    semantics.dispose();
+    expect(field.label, contains('PIN'));
+    expect(field.flagsCollection.isObscured, isTrue);
+    expect(field.hasAction(SemanticsAction.setText), isTrue);
   });
 }

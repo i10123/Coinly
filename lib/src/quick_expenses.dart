@@ -55,8 +55,7 @@ class _QuickExpenseStrip extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Expanded(
-                child: _SectionTitle(title: 'Быстрые действия', action: '')),
+            const Expanded(child: _SectionTitle(title: 'Шаблоны', action: '')),
             if (templates.isNotEmpty)
               IconButton(
                 tooltip: _tr('Добавить шаблон'),
@@ -96,7 +95,7 @@ class _QuickExpenseStrip extends StatelessWidget {
                       child: MoneyText(_money(template.amount)),
                     ),
                     icon: category?.icon ?? Icons.bolt_rounded,
-                    color: category?.color ?? _amber,
+                    color: category?.color ?? _iris,
                     trailing: const Icon(Icons.chevron_right_rounded, size: 16),
                     onTap: () => onTap(template),
                   ),
@@ -147,6 +146,9 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
     _category = widget.categories
         .where((item) => item.name == template?.category)
         .firstOrNull;
+    if (template != null && _category == null) {
+      _error = 'Категория шаблона удалена. Выберите другую.';
+    }
   }
 
   @override
@@ -200,7 +202,8 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: _SheetOption(
-                      label: Text(category.name),
+                      label: material.Text(
+                          _categoryLabel(category.name, category.icon)),
                       icon: category.icon,
                       color: category.color,
                       trailing: category == _category
@@ -212,13 +215,19 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
                   ),
               ],
             ));
-    if (mounted && selected != null) setState(() => _category = selected);
+    if (mounted && selected != null) {
+      setState(() {
+        _category = selected;
+        _error = null;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final confirming = widget.confirming;
     final theme = Theme.of(context);
+    final category = _category;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -236,8 +245,8 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
                       children: [
                         material.Text(widget.template!.name,
                             style: theme.textTheme.titleLarge),
-                        Text(
-                          _category!.name,
+                        material.Text(
+                          _categoryLabel(category!.name, category.icon),
                           style: TextStyle(
                               color: theme.colorScheme.onSurfaceVariant),
                         ),
@@ -299,16 +308,18 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
               : material.Text(_account!.name),
           detail: const Text('Списать со счёта'),
           icon: _account?.icon ?? Icons.account_balance_wallet_outlined,
-          color: _account?.color ?? _amber,
+          color: _account?.color ?? _iris,
           onTap: _selectAccount,
         ),
         if (!confirming) ...[
           const SizedBox(height: 8),
           _SheetOption(
-            label: Text(_category?.name ?? 'Выберите категорию'),
+            label: category == null
+                ? const Text('Выберите категорию')
+                : material.Text(_categoryLabel(category.name, category.icon)),
             detail: const Text('Категория'),
             icon: _category?.icon ?? Icons.sell_outlined,
-            color: _category?.color ?? _amber,
+            color: _category?.color ?? _iris,
             onTap: _selectCategory,
           ),
         ],

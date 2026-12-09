@@ -20,6 +20,8 @@ class DashboardPage extends StatelessWidget {
     required this.onShowAll,
     required this.onShowAccounts,
     required this.onSettings,
+    this.onCreateFirstAccount,
+    this.onEditTransaction,
     this.onDepositGoal,
     this.tourBalanceKey,
     this.tourAccountsKey,
@@ -43,6 +45,8 @@ class DashboardPage extends StatelessWidget {
   final VoidCallback onShowAll;
   final VoidCallback onShowAccounts;
   final VoidCallback onSettings;
+  final VoidCallback? onCreateFirstAccount;
+  final ValueChanged<MoneyTransaction>? onEditTransaction;
   final GlobalKey? tourBalanceKey, tourAccountsKey, tourActionsKey;
 
   @override
@@ -52,7 +56,7 @@ class DashboardPage extends StatelessWidget {
         transactions.where((item) => month.contains(_dateOf(item)));
     final recent = _transactionsNewestFirst(
       transactions.where((item) => item.movesMoney),
-    ).take(3);
+    ).take(3).toList();
     final (:income, :expense) = _incomeAndExpenses(monthTransactions);
     final accountNames = {for (final account in accounts) account.name};
     double? monthChange;
@@ -81,16 +85,54 @@ class DashboardPage extends StatelessWidget {
             onDepositGoal: onDepositGoal,
           ),
           const SizedBox(height: 16),
+          const _SectionTitle(title: 'Быстрые действия'),
+          const SizedBox(height: 12),
+          Row(
+            key: tourActionsKey,
+            children: [
+              Expanded(
+                child: ActionTile(
+                  icon: Icons.remove_rounded,
+                  text: 'Расход',
+                  color: _coral,
+                  onTap: () => onAdd(TransactionKind.expense),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ActionTile(
+                  icon: Icons.add_rounded,
+                  text: 'Доход',
+                  color: _mint,
+                  onTap: () => onAdd(TransactionKind.income),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ActionTile(
+                  icon: Icons.swap_horiz_rounded,
+                  text: 'Перевод',
+                  color: _iris,
+                  onTap: () => onAdd(TransactionKind.transfer),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
           _SectionTitle(title: 'Счета', action: ''),
           const SizedBox(height: 8),
           KeyedSubtree(
             key: tourAccountsKey,
             child: accounts.isEmpty
-                ? _CreateFirstAccountButton(onPressed: onShowAccounts)
+                ? _CreateFirstAccountButton(
+                    onPressed: onCreateFirstAccount ?? onShowAccounts,
+                  )
                 : AccountsOverview(
                     accounts: accounts, onAccountTap: onAccountTap),
           ),
           const SizedBox(height: 16),
+          const _SectionTitle(title: 'За месяц'),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -119,38 +161,6 @@ class DashboardPage extends StatelessWidget {
             onAdd: onAddQuickExpense,
             onTap: onRunQuickExpense,
           ),
-          const SizedBox(height: 12),
-          Row(
-            key: tourActionsKey,
-            children: [
-              Expanded(
-                child: ActionTile(
-                  icon: Icons.remove_rounded,
-                  text: 'Расход',
-                  color: _coral,
-                  onTap: () => onAdd(TransactionKind.expense),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ActionTile(
-                  icon: Icons.add_rounded,
-                  text: 'Доход',
-                  color: _mint,
-                  onTap: () => onAdd(TransactionKind.income),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ActionTile(
-                  icon: Icons.swap_horiz_rounded,
-                  text: 'Перевод',
-                  color: _amber,
-                  onTap: () => onAdd(TransactionKind.transfer),
-                ),
-              ),
-            ],
-          ),
           const SizedBox(height: 24),
           _DebtDashboardCards(transactions: transactions, onOpen: onOpenDebts),
           const SizedBox(height: 24),
@@ -160,7 +170,37 @@ class DashboardPage extends StatelessWidget {
             onTap: onShowAll,
           ),
           const SizedBox(height: 8),
-          for (final item in recent) TransactionTile(item: item),
+          _Card(
+            padding:
+                recent.isEmpty ? const EdgeInsets.all(14) : EdgeInsets.zero,
+            child: recent.isEmpty
+                ? Row(
+                    children: [
+                      const _OptionIcon(
+                          icon: Icons.receipt_long_outlined, color: _iris),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Нет операций за этот период',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      for (final (index, item) in recent.indexed) ...[
+                        if (index > 0) const Divider(height: 1, indent: 64),
+                        TransactionTile(
+                          item: item,
+                          onTap: onEditTransaction == null
+                              ? null
+                              : () => onEditTransaction!(item),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
         ],
       ),
     );
@@ -173,26 +213,18 @@ class _TopLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          SizedBox(
-            width: 42,
-            height: 42,
-            child: ClipOval(
-              child: Image.asset(
-                'assets/images/coinly_logo.jpg',
-                fit: BoxFit.cover,
-              ),
-            ),
-          ),
+          const _CoinlyMark(size: 41),
           const SizedBox(width: 11),
           const Expanded(
             child: Text(
               'Coinly',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
+              style: TextStyle(
+                  fontWeight: FontWeight.w800, fontSize: 26, letterSpacing: -1),
             ),
           ),
-          IconButton(
+          IconButton.filledTonal(
             onPressed: onSettings,
             tooltip: _tr('Настройки'),
             icon: const Icon(Icons.settings_outlined),
@@ -226,13 +258,9 @@ class _BalanceCardState extends State<BalanceCard>
     super.build(context);
     final monthChange = widget.monthChange;
     final english = _appLanguage == AppLanguage.english;
-    final monthLabel =
-        english ? 'in accounts this month' : 'по счетам за месяц';
+    final monthLabel = _tr('За месяц').toLowerCase();
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final accent = colors.primary;
-    return _SummaryCard(
-      accent: accent,
+    return _Cover(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -241,7 +269,10 @@ class _BalanceCardState extends State<BalanceCard>
               Expanded(
                 child: Text(
                   'Общий баланс',
-                  style: theme.textTheme.labelLarge?.copyWith(color: accent),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: _ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               IconButton(
@@ -253,8 +284,10 @@ class _BalanceCardState extends State<BalanceCard>
                       : Icons.visibility_off_outlined,
                   size: 19,
                 ),
-                color: colors.onSurfaceVariant,
-                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: .1),
+                  foregroundColor: _ink,
+                ),
               ),
             ],
           ),
@@ -273,10 +306,12 @@ class _BalanceCardState extends State<BalanceCard>
                   fit: BoxFit.scaleDown,
                   child: MoneyText(
                     visible ? _money(widget.balance) : '••••••',
-                    style: theme.textTheme.headlineLarge?.copyWith(
+                    style: theme.textTheme.displayLarge?.copyWith(
+                      fontSize: 48,
                       height: 1.1,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: -1.25,
+                      letterSpacing: -2.25,
+                      color: _ink,
                     ),
                   ),
                 ),
@@ -286,31 +321,45 @@ class _BalanceCardState extends State<BalanceCard>
           const SizedBox(height: 8),
           Row(
             children: [
-              Flexible(
-                child: Tooltip(
-                  message: english
-                      ? 'Monthly change in account balances. Goal contributions and debts that move money affect this total. Transfers between your accounts cancel out.'
-                      : 'Изменение остатков на счетах за месяц. Пополнения целей и движения денег по долгам меняют итог. Переводы между своими счетами взаимно компенсируются.',
-                  child: _Pill(
-                    icon: switch (monthChange) {
-                      null => Icons.hourglass_empty_rounded,
-                      >= 0 => Icons.trending_up_rounded,
-                      _ => Icons.trending_down_rounded,
-                    },
-                    text: monthChange == null
-                        ? 'Нет операций за месяц'
-                        : '${monthChange >= 0 ? '+' : '−'}${_money(monthChange.abs())} $monthLabel',
-                    color: monthChange == null
-                        ? colors.onSurfaceVariant
-                        : _accentFor(
-                            context, monthChange >= 0 ? _mint : _coral),
-                  ),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: !visible
+                      ? const _Pill(
+                          icon: Icons.visibility_off_outlined,
+                          text: 'Баланс скрыт',
+                          color: _ink,
+                        )
+                      : Tooltip(
+                          message: english
+                              ? 'Monthly change in account balances. Goal contributions and debts that move money affect this total. Transfers between your accounts cancel out.'
+                              : 'Изменение остатков на счетах за месяц. Пополнения целей и движения денег по долгам меняют итог. Переводы между своими счетами взаимно компенсируются.',
+                          child: _Pill(
+                            icon: switch (monthChange) {
+                              null => Icons.hourglass_empty_rounded,
+                              >= 0 => Icons.trending_up_rounded,
+                              _ => Icons.trending_down_rounded,
+                            },
+                            text: monthChange == null
+                                ? 'Нет операций за месяц'
+                                : '${monthChange >= 0 ? '+' : '−'}${_money(monthChange.abs())} $monthLabel',
+                            color: monthChange == null
+                                ? _ink
+                                : monthChange >= 0
+                                    ? _mint
+                                    : _coral,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filledTonal(
+              IconButton(
                 onPressed: widget.onShowAccounts,
                 tooltip: _tr('Счета'),
+                style: IconButton.styleFrom(
+                  backgroundColor: _iris,
+                  foregroundColor: _navy,
+                ),
                 icon: const Icon(Icons.arrow_outward_rounded, size: 19),
               ),
             ],
@@ -360,53 +409,66 @@ class _BalanceGoalsCarouselState extends State<BalanceGoalsCarousel> {
     final count = math.max(2, widget.goals.length + 1);
     final textGrowth =
         math.max(0.0, MediaQuery.textScalerOf(context).scale(16) - 16);
-    final indicatorHeight = count > 5
-        ? math.max(19.0, MediaQuery.textScalerOf(context).scale(14) + 8)
-        : 19.0;
-    return SizedBox(
-      height: 201 + textGrowth * 4 + indicatorHeight,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            bottom: indicatorHeight,
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: count,
-              onPageChanged: (page) => setState(() => _page = page),
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return BalanceCard(
-                    balance: widget.balance,
-                    monthChange: widget.monthChange,
-                    onShowAccounts: widget.onShowAccounts,
-                  );
-                }
-                if (widget.goals.isEmpty) {
-                  return _EmptyGoalsCard(onAddGoal: widget.onAddGoal);
-                }
-                final goal = widget.goals[index - 1];
-                return _SavingsGoalCard(
-                  goal: goal,
-                  onTap: () => widget.onEditGoal(goal),
-                  onAddGoal: widget.onAddGoal,
-                  onDeposit: widget.onDepositGoal == null
-                      ? null
-                      : () => widget.onDepositGoal!(goal),
+    return Column(
+      children: [
+        SizedBox(
+          height: 212 + textGrowth * 4,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: count,
+            onPageChanged: (page) => setState(() => _page = page),
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return BalanceCard(
+                  balance: widget.balance,
+                  monthChange: widget.monthChange,
+                  onShowAccounts: widget.onShowAccounts,
                 );
+              }
+              if (widget.goals.isEmpty) {
+                return _EmptyGoalsCard(onAddGoal: widget.onAddGoal);
+              }
+              final goal = widget.goals[index - 1];
+              return _SavingsGoalCard(
+                goal: goal,
+                onTap: () => widget.onEditGoal(goal),
+                onAddGoal: widget.onAddGoal,
+                onDeposit: widget.onDepositGoal == null
+                    ? null
+                    : () => widget.onDepositGoal!(goal),
+              );
+            },
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: _PageIndicator(
+                selected: math.min(_page, count - 1),
+                count: count,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                final target = _page == 0 ? 1 : 0;
+                final duration = _motionDuration(context, _quickMotion);
+                if (duration == Duration.zero) {
+                  _controller.jumpToPage(target);
+                } else {
+                  _controller.animateToPage(target,
+                      duration: duration, curve: _motionCurve);
+                }
               },
+              icon: Icon(
+                  _page == 0
+                      ? Icons.savings_outlined
+                      : Icons.account_balance_wallet_outlined,
+                  size: 18),
+              label: Text(_page == 0 ? 'Цели' : 'Баланс'),
             ),
-          ),
-          Positioned(
-            bottom: 4,
-            left: 0,
-            right: 0,
-            child: _PageIndicator(
-              selected: math.min(_page, count - 1),
-              count: count,
-            ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -574,7 +636,7 @@ class _SavingsGoalCard extends StatelessWidget {
                   child: Row(children: [
                     MoneyText(_money(goal.saved),
                         style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text(' из ',
+                    Text(_appLanguage == AppLanguage.english ? ' of ' : ' из ',
                         style: TextStyle(color: colors.onSurfaceVariant)),
                     MoneyText(_money(goal.target),
                         style: TextStyle(color: colors.onSurfaceVariant)),
@@ -679,17 +741,20 @@ class _AccountsOverviewState extends State<AccountsOverview> {
     super.dispose();
   }
 
-  Widget _accountRow(int start, int count) => Row(
+  Widget _accountRow(int start, int columns) => Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var index = start; index < start + count; index++) ...[
+          for (var index = start; index < start + columns; index++) ...[
             if (index > start) const SizedBox(width: 10),
-            Expanded(
-              child: PressScale(
-                radius: 20,
-                onTap: () => widget.onAccountTap(widget.accounts[index]),
-                child: _AccountOverviewCard(account: widget.accounts[index]),
-              ),
-            ),
+            if (index < widget.accounts.length)
+              Expanded(
+                child: _AccountOverviewCard(
+                  account: widget.accounts[index],
+                  onTap: () => widget.onAccountTap(widget.accounts[index]),
+                ),
+              )
+            else
+              const Spacer(),
           ],
         ],
       );
@@ -698,14 +763,24 @@ class _AccountsOverviewState extends State<AccountsOverview> {
   Widget build(BuildContext context) {
     final textGrowth =
         math.max(0.0, MediaQuery.textScalerOf(context).scale(14) - 14);
-    final cardHeight = 114 + textGrowth * 3;
     return LayoutBuilder(builder: (context, constraints) {
+      if (widget.accounts.isEmpty) return const SizedBox.shrink();
       final perPage = constraints.maxWidth < 320 || textGrowth > 4 ? 2 : 3;
+      final columns = math.min(perPage, widget.accounts.length);
+      final cardWidth = (constraints.maxWidth - 10 * (columns - 1)) / columns;
+      final nameHeight = _accountNameHeight(
+        context,
+        widget.accounts,
+        _accountOverviewNameStyle,
+        cardWidth - 24,
+      );
+      final cardHeight =
+          73 + nameHeight + MediaQuery.textScalerOf(context).scale(14) * 1.5;
       final pageCount = (widget.accounts.length / perPage).ceil();
       if (pageCount <= 1) {
         return SizedBox(
           height: cardHeight,
-          child: _accountRow(0, widget.accounts.length),
+          child: _accountRow(0, columns),
         );
       }
       final selected = math.min(_pageIndex, pageCount - 1);
@@ -716,11 +791,8 @@ class _AccountsOverviewState extends State<AccountsOverview> {
             controller: _pageController,
             itemCount: pageCount,
             onPageChanged: (index) => setState(() => _pageIndex = index),
-            itemBuilder: (context, page) {
-              final start = page * perPage;
-              final count = math.min(perPage, widget.accounts.length - start);
-              return _accountRow(start, count);
-            },
+            itemBuilder: (context, page) =>
+                _accountRow(page * perPage, columns),
           ),
         ),
         const SizedBox(height: 10),
@@ -730,23 +802,34 @@ class _AccountsOverviewState extends State<AccountsOverview> {
   }
 }
 
+const _accountOverviewNameStyle =
+    TextStyle(fontSize: 12, height: 1.25, fontWeight: FontWeight.w700);
+
 class _AccountOverviewCard extends StatelessWidget {
-  const _AccountOverviewCard({required this.account});
+  const _AccountOverviewCard({required this.account, required this.onTap});
   final BudgetAccount account;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => Tooltip(
+      message: _tr('Добавить расход'),
+      child: _Card(
+        onTap: onTap,
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _OptionIcon(icon: account.icon, color: account.color),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _OptionIcon(icon: account.icon, color: account.color),
+              Icon(Icons.remove_rounded,
+                  color: _accentFor(context, _coral), size: 18),
+            ],
+          ),
           const SizedBox(height: 6),
           Expanded(
             child: material.Text(
               account.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 12, height: 1.25, fontWeight: FontWeight.w700),
+              style: _accountOverviewNameStyle,
             ),
           ),
           const SizedBox(height: 3),
@@ -761,7 +844,7 @@ class _AccountOverviewCard extends StatelessWidget {
             ),
           ),
         ]),
-      );
+      ));
 }
 
 class MiniStat extends StatelessWidget {
@@ -802,33 +885,36 @@ class ActionTile extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => PressScale(
+  Widget build(BuildContext context) => _Card(
         onTap: onTap,
-        radius: 20,
-        child: _Card(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-          child: Column(
-            children: [
-              _OptionIcon(icon: icon, color: color),
-              const SizedBox(height: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  text,
-                  style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600),
-                ),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        child: Column(
+          children: [
+            _OptionIcon(icon: icon, color: color),
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                text,
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
 }
 
 class _Total extends StatelessWidget {
-  const _Total({required this.text, required this.amount, required this.color});
+  const _Total({
+    required this.text,
+    required this.amount,
+    required this.color,
+    this.prominent = false,
+  });
   final String text, amount;
   final Color color;
+  final bool prominent;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -843,8 +929,13 @@ class _Total extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
           child: MoneyText(amount,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: _accentFor(context, color),
+              style: (prominent
+                      ? theme.textTheme.headlineMedium
+                      : theme.textTheme.titleMedium)
+                  ?.copyWith(
+                color: prominent
+                    ? theme.colorScheme.onSurface
+                    : _accentFor(context, color),
                 fontWeight: FontWeight.w800,
               )),
         ),

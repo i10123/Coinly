@@ -583,7 +583,7 @@ class _DebtFormState extends State<_DebtForm> {
         _SheetOption(
           label: material.Text(_debtDateLabel(_date)),
           icon: Icons.calendar_today_outlined,
-          color: _amber,
+          color: _iris,
           onTap: () async {
             FocusScope.of(context).unfocus();
             final picked = await showDatePicker(
@@ -610,7 +610,7 @@ class _DebtFormState extends State<_DebtForm> {
             detail:
                 Text(incoming ? 'На какой счёт поступили' : 'Списать со счёта'),
             icon: _account?.icon ?? Icons.account_balance_wallet_outlined,
-            color: _account?.color ?? _amber,
+            color: _account?.color ?? _iris,
             onTap: () async {
               if (widget.accounts.isEmpty) {
                 setState(() => _error = 'Сначала создайте счёт');

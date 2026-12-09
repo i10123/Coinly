@@ -1,17 +1,17 @@
 <resources>
-    <color name="widget_surface">#181F2B</color>
-    <color name="widget_outline">#394453</color>
-    <color name="widget_text">#F7F4EE</color>
-    <color name="widget_muted">#B9C1CD</color>
-    <color name="widget_balance_start">#3B3128</color>
-    <color name="widget_balance_outline">#695438</color>
-    <color name="widget_accent">#FFCA75</color>
-    <color name="widget_accent_fill">#4A3825</color>
-    <color name="widget_expense_background">#38282E</color>
-    <color name="widget_expense_ink">#FF9A8D</color>
-    <color name="widget_income_background">#1D3738</color>
-    <color name="widget_income_ink">#83DCBD</color>
-    <color name="widget_transfer_background">#3D3427</color>
-    <color name="widget_transfer_ink">#FFCA75</color>
-    <color name="widget_row">#242D3A</color>
+    <color name="widget_surface">#1A1E2B</color>
+    <color name="widget_outline">#353B50</color>
+    <color name="widget_text">#F4F5FF</color>
+    <color name="widget_muted">#A8AFC3</color>
+    <color name="widget_balance_start">#30365E</color>
+    <color name="widget_balance_outline">#4D5684</color>
+    <color name="widget_accent">#B7BFFF</color>
+    <color name="widget_accent_fill">#343867</color>
+    <color name="widget_expense_background">#3A2933</color>
+    <color name="widget_expense_ink">#F5A299</color>
+    <color name="widget_income_background">#233A3D</color>
+    <color name="widget_income_ink">#8FD7C0</color>
+    <color name="widget_transfer_background">#343867</color>
+    <color name="widget_transfer_ink">#DEE1FF</color>
+    <color name="widget_row">#262A3A</color>
 </resources>

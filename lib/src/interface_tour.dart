@@ -105,12 +105,6 @@ class _InterfaceTourOverlay extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (content.arrowDown)
-                  const Align(
-                    alignment: Alignment(-.4, 0),
-                    child: Icon(Icons.arrow_downward_rounded,
-                        color: _amber, size: 32),
-                  ),
               ],
             ),
           ),
@@ -169,7 +163,7 @@ class _TourSpotlightPainter extends CustomPainter {
       canvas.drawRRect(
         highlight,
         Paint()
-          ..color = _amber
+          ..color = _iris
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.4,
       );

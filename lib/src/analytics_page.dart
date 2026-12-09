@@ -81,8 +81,8 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       _ => 1,
     };
     final first = analyticsRange(_period, latest, now).start;
-    final monthCount =
-        (first.year - earliest.year) * 12 + first.month - earliest.month;
+    final last = analyticsRange(_period, earliest, now).start;
+    final monthCount = (first.year - last.year) * 12 + first.month - last.month;
     final selection = await _showCoinlySheet<DateTime>(
       context,
       (sheetContext) => Column(
@@ -157,41 +157,8 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Аналитика',
-                  style: theme.textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 44),
-                  ),
-                  onPressed: () => _selectPeriod(now, range),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          analyticsPeriodTitle(_period, range),
-                          style: theme.textTheme.labelLarge,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+          const _PageTitle('Аналитика'),
+          const SizedBox(height: 16),
           PillSelector<AnalyticsPeriod>(
             value: _period,
             onChanged: (value) => setState(() => _period = value),
@@ -199,19 +166,25 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                 .map((period) => SelectorOption(period, period.label))
                 .toList(),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _selectPeriod(now, range),
+            icon: const Icon(Icons.calendar_today_outlined, size: 17),
+            label: Text(analyticsPeriodTitle(_period, range)),
+          ),
+          const SizedBox(height: 12),
           LayoutBuilder(builder: (context, constraints) {
             final income = _AnalyticsMetric(
               label: 'Доходы',
               amount: totals.income,
               color: _mint,
-              icon: Icons.south_west_rounded,
+              icon: Icons.north_east_rounded,
             );
             final expense = _AnalyticsMetric(
               label: 'Расходы',
               amount: totals.expense,
               color: _coral,
-              icon: Icons.north_east_rounded,
+              icon: Icons.south_west_rounded,
             );
             final labelSize = MediaQuery.textScalerOf(context).scale(14);
             if ((constraints.maxWidth - 10) / 2 < 28 + labelSize * 6) {
@@ -585,8 +558,15 @@ class _ExpenseBreakdownCardState extends State<_ExpenseBreakdownCard> {
               onTapUp: (details) => _select(details, positive),
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter:
-                      _DonutPainter(positive, widget.total, selected?.name),
+                  painter: _DonutPainter(
+                    positive,
+                    widget.total,
+                    selected?.name,
+                    [
+                      for (final category in positive)
+                        _accentFor(context, category.color),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -597,8 +577,9 @@ class _ExpenseBreakdownCardState extends State<_ExpenseBreakdownCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  selected?.name ??
-                      _analyticsText('Всего расходов', 'Total expenses'),
+                  selected == null
+                      ? _analyticsText('Всего расходов', 'Total expenses')
+                      : _categoryLabel(selected.name, selected.icon),
                   style: theme.textTheme.labelLarge
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
@@ -630,18 +611,20 @@ class _ExpenseBreakdownCardState extends State<_ExpenseBreakdownCard> {
 }
 
 class _DonutPainter extends CustomPainter {
-  const _DonutPainter(this.categories, this.total, this.selectedName);
+  const _DonutPainter(
+      this.categories, this.total, this.selectedName, this.colors);
 
   final List<ExpenseCategoryData> categories;
   final double total;
   final String? selectedName;
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: 45);
     final paint = Paint()..style = PaintingStyle.stroke;
     var start = -math.pi / 2;
-    for (final category in categories) {
+    for (final (index, category) in categories.indexed) {
       final sweep = math.pi * 2 * category.amount / total;
       final gap = categories.length == 1 ? 0.0 : math.min(.045, sweep * .15);
       canvas.drawArc(
@@ -650,7 +633,7 @@ class _DonutPainter extends CustomPainter {
         sweep - gap,
         false,
         paint
-          ..color = category.color
+          ..color = colors[index]
           ..strokeWidth = category.name == selectedName ? 19 : 15,
       );
       start += sweep;
@@ -661,6 +644,7 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
       oldDelegate.categories != categories ||
       oldDelegate.total != total ||
+      oldDelegate.colors != colors ||
       oldDelegate.selectedName != selectedName;
 }
 
@@ -922,6 +906,19 @@ class _LinePainter extends CustomPainter {
       path.lineTo(point.dx, previous.dy);
       path.lineTo(point.dx, point.dy);
     }
+    final area = Path.from(path)
+      ..lineTo(points.last.dx, size.height)
+      ..lineTo(points.first.dx, size.height)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: .24), color.withValues(alpha: .02)],
+        ).createShader(Offset.zero & size),
+    );
     canvas.drawPath(
       path,
       Paint()

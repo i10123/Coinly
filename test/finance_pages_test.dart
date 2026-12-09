@@ -1,5 +1,6 @@
 import 'package:coinly/main.dart' as coinly;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
 coinly.MoneyTransaction _expense(String name, DateTime date) =>
@@ -46,6 +47,63 @@ Widget _dashboard(
     );
 
 void main() {
+  testWidgets('Account cards keep long names and share one height',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const longName = 'Мой накопительный счёт на поездку к морю';
+    final accounts = [
+      coinly.BudgetAccount('Карта', 'Карта', 22, Icons.wallet, Colors.blue),
+      coinly.BudgetAccount(longName, 'Карта', 155, Icons.wallet, Colors.blue),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: coinly.AccountsPage(
+          accounts: accounts,
+          cards: const [],
+          onAdd: _noop,
+          onEdit: (_) {},
+          onAddCard: _noop,
+          onEditCard: (_) {},
+          onDeleteCard: (_) {},
+          onCopyCardNumber: (_) {},
+        ),
+      ),
+    ));
+    final cards = find.byType(coinly.AccountCard);
+    expect(
+        tester.getSize(cards.first).height, tester.getSize(cards.last).height);
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(longName));
+    final lines = paragraph.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: longName.length),
+    );
+    expect(lines.map((box) => box.top).toSet().length, greaterThan(2));
+    expect(lines.last.bottom, lessThanOrEqualTo(paragraph.size.height));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Transaction amounts share the same right edge', (tester) async {
+    final now = DateTime.now();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(
+          children: [
+            coinly.TransactionTile(item: _expense('Кофе', now)),
+            coinly.TransactionTile(
+              item: _expense('Покупки', now).copyWith(amount: -19234.72),
+            ),
+          ],
+        ),
+      ),
+    ));
+    final amounts = find.byType(coinly.MoneyText);
+    expect(tester.getTopRight(amounts.first).dx,
+        closeTo(tester.getTopRight(amounts.last).dx, .5));
+  });
+
   testWidgets('recent entries follow the transaction date after backdating',
       (tester) async {
     final backdated = _expense('Поздно внесённый расход', DateTime(2026, 6, 4));

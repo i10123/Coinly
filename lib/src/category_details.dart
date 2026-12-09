@@ -77,7 +77,7 @@ class CategorySpendingTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(category.name,
+                  material.Text(_categoryLabel(category.name, category.icon),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -91,7 +91,8 @@ class CategorySpendingTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(
+            Expanded(
+              flex: 1,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerEnd,
@@ -197,7 +198,8 @@ class _CategoryDetailsPageState extends State<CategoryDetailsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: material.Text(_categoryLabel(widget.name, widget.icon),
+            maxLines: 1, overflow: TextOverflow.ellipsis),
         backgroundColor: theme.scaffoldBackgroundColor,
         scrolledUnderElevation: 0,
       ),

@@ -5,6 +5,7 @@ Future<T?> _showCoinlySheet<T>(
   WidgetBuilder builder, {
   bool dismissible = true,
   bool smoothKeyboard = false,
+  bool scrollContent = true,
   AnimationStyle? animationStyle,
 }) {
   final contents = Builder(builder: builder);
@@ -14,13 +15,18 @@ Future<T?> _showCoinlySheet<T>(
     isDismissible: dismissible,
     enableDrag: dismissible,
     showDragHandle: dismissible,
+    barrierColor: _navy.withValues(alpha: .64),
     sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
-        : animationStyle,
+        : animationStyle ??
+            const AnimationStyle(
+              duration: Duration(milliseconds: 290),
+              reverseDuration: Duration(milliseconds: 220),
+            ),
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 560),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
     ),
     clipBehavior: Clip.antiAlias,
     backgroundColor: Theme.of(context).colorScheme.surface,
@@ -29,17 +35,21 @@ Future<T?> _showCoinlySheet<T>(
           Theme.of(context).platform == TargetPlatform.android &&
           !MediaQuery.disableAnimationsOf(context);
       final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+      final padding = EdgeInsets.fromLTRB(20, dismissible ? 0 : 18, 20, 24);
       final content = SafeArea(
         top: false,
         bottom: !reserveNavigationBar,
         child: ConstrainedBox(
           constraints:
               BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: EdgeInsets.fromLTRB(20, dismissible ? 0 : 14, 20, 20),
-            child: contents,
-          ),
+          child: scrollContent
+              ? SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: padding,
+                  child: contents,
+                )
+              : Padding(padding: padding, child: contents),
         ),
       );
       return Padding(
@@ -59,7 +69,7 @@ class _SheetHeading extends StatelessWidget {
   const _SheetHeading({
     required this.title,
     required this.icon,
-    this.color = _amber,
+    this.color = _iris,
     this.onClose,
   });
 
@@ -71,7 +81,7 @@ class _SheetHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          _OptionIcon(icon: icon, color: color),
+          _OptionIcon(icon: icon, color: color, size: 46),
           const SizedBox(width: 12),
           Expanded(
             child: Semantics(
@@ -79,15 +89,14 @@ class _SheetHeading extends StatelessWidget {
               child: Text(
                 title,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w800,
                     ),
               ),
             ),
           ),
           if (onClose != null)
-            IconButton(
+            IconButton.filledTonal(
               onPressed: onClose,
               style: IconButton.styleFrom(
                 foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -118,7 +127,7 @@ Future<bool?> _confirmCoinlyAction(
           _SheetHeading(
             title: title,
             icon: icon,
-            color: destructive ? _coral : _amber,
+            color: destructive ? _coral : _iris,
           ),
           if (description != null) ...[
             const SizedBox(height: 12),
@@ -133,7 +142,7 @@ Future<bool?> _confirmCoinlyAction(
           const SizedBox(height: 20),
           _SheetPrimaryButton(
             label: confirmLabel,
-            color: destructive ? _coral : _amber,
+            color: destructive ? _coral : _iris,
             onPressed: () => Navigator.pop(context, true),
           ),
           const SizedBox(height: 4),
@@ -149,34 +158,63 @@ Future<bool?> _confirmCoinlyAction(
       dismissible: dismissible,
     );
 
-Future<String?> _showCategoryNameSheet(BuildContext context, String? initial) {
+Future<String?> _showCategoryNameSheet(
+  BuildContext context,
+  String? initial,
+  Iterable<String> existingNames,
+) {
   var name = initial ?? '';
+  String? error;
+  final names = existingNames.map((value) => value.toLowerCase()).toSet();
   return _showCoinlySheet<String>(
     context,
-    (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SheetHeading(
-          title: initial == null ? 'Новая категория' : 'Название категории',
-          icon: Icons.sell_outlined,
-          onClose: () => Navigator.pop(context),
-        ),
-        const SizedBox(height: 16),
-        TextFormField(
-          autofocus: true,
-          initialValue: name,
-          decoration: InputDecoration(hintText: _tr('Например, Обучение')),
-          textInputAction: TextInputAction.done,
-          onChanged: (value) => name = value,
-          onFieldSubmitted: (value) => Navigator.pop(context, value.trim()),
-        ),
-        const SizedBox(height: 16),
-        _SheetPrimaryButton(
-          label: 'Сохранить',
-          onPressed: () => Navigator.pop(context, name.trim()),
-        ),
-      ],
+    (context) => StatefulBuilder(
+      builder: (context, setState) {
+        void save(String value) {
+          final trimmed = value.trim();
+          final message = trimmed.isEmpty
+              ? 'Введите название'
+              : names.contains(trimmed.toLowerCase())
+                  ? 'Категория с таким названием уже есть'
+                  : null;
+          if (message == null) {
+            Navigator.pop(context, trimmed);
+          } else {
+            setState(() => error = message);
+          }
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SheetHeading(
+              title: initial == null ? 'Новая категория' : 'Название категории',
+              icon: Icons.sell_outlined,
+              onClose: () => Navigator.pop(context),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              autofocus: true,
+              initialValue: name,
+              decoration: InputDecoration(
+                hintText: _tr('Например, Обучение'),
+                errorText: error == null ? null : _tr(error!),
+                errorMaxLines: 3,
+              ),
+              textInputAction: TextInputAction.done,
+              onChanged: (value) {
+                name = value;
+                if (error != null) setState(() => error = null);
+              },
+              onFieldSubmitted: save,
+            ),
+            const SizedBox(height: 16),
+            _SheetPrimaryButton(
+                label: 'Сохранить', onPressed: () => save(name)),
+          ],
+        );
+      },
     ),
   );
 }
@@ -187,6 +225,7 @@ class _SheetOption extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.onTap,
+    this.leading,
     this.detail,
     this.trailing,
   });
@@ -195,6 +234,7 @@ class _SheetOption extends StatelessWidget {
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
+  final Widget? leading;
   final Widget? detail;
   final Widget? trailing;
 
@@ -205,7 +245,7 @@ class _SheetOption extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           onTap: onTap,
-          leading: _OptionIcon(icon: icon, color: color),
+          leading: leading ?? _OptionIcon(icon: icon, color: color),
           title: label,
           subtitle: detail,
           trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
@@ -218,22 +258,23 @@ class _SheetOption extends StatelessWidget {
 }
 
 class _OptionIcon extends StatelessWidget {
-  const _OptionIcon({required this.icon, required this.color});
+  const _OptionIcon({required this.icon, required this.color, this.size = 38});
 
   final IconData icon;
   final Color color;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final accent = _accentFor(context, color);
     return Container(
-      width: 36,
-      height: 36,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: .16),
-        borderRadius: BorderRadius.circular(11),
+        color: accent.withValues(alpha: .13),
+        borderRadius: BorderRadius.circular(size * .36),
       ),
-      child: Icon(icon, size: 19, color: accent),
+      child: Icon(icon, size: size * .5, color: accent),
     );
   }
 }
@@ -250,8 +291,11 @@ Future<BudgetAccount?> _pickCoinlyAccount(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Выберите счёт',
-                  style: Theme.of(context).textTheme.titleLarge),
+              _SheetHeading(
+                title: 'Выберите счёт',
+                icon: Icons.account_balance_wallet_outlined,
+                onClose: () => Navigator.pop(context),
+              ),
               const SizedBox(height: 16),
               for (final account in accounts)
                 Padding(
@@ -297,7 +341,7 @@ class _SheetPrimaryButton extends StatelessWidget {
   const _SheetPrimaryButton({
     required this.label,
     required this.onPressed,
-    this.color = _amber,
+    this.color = _iris,
   });
 
   final String label;
@@ -307,15 +351,15 @@ class _SheetPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final accent =
-        color == _amber ? colors.primary : _accentFor(context, color);
+    final accent = color == _iris ? colors.primary : _accentFor(context, color);
     return SizedBox(
       width: double.infinity,
       child: FilledButton(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: _onAccent(accent),
-          minimumSize: const Size.fromHeight(48),
+          foregroundColor:
+              color == _iris ? colors.onPrimary : _onAccent(accent),
+          minimumSize: const Size.fromHeight(50),
         ),
         onPressed: onPressed,
         child: Text(label),

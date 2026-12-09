@@ -114,7 +114,7 @@ class DailyReminder {
               : 'Вечернее напоминание записать траты за день',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
-          color: _amber,
+          color: _iris,
         ),
       );
       final times = reminderTimes(

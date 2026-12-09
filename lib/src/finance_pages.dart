@@ -30,10 +30,8 @@ class AccountsPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Счета',
-              style: theme.textTheme.headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 12),
+          const _PageTitle('Счета'),
+          const SizedBox(height: 16),
           _SummaryCard(
             accent: accent,
             child: Column(
@@ -45,12 +43,14 @@ class AccountsPage extends StatelessWidget {
                       child: _Total(
                           text: 'Общий баланс',
                           amount: _money(balance),
-                          color: accent),
+                          color: accent,
+                          prominent: true),
                     ),
                     const SizedBox(width: 12),
                     _OptionIcon(
                         icon: Icons.account_balance_wallet_outlined,
-                        color: accent),
+                        color: accent,
+                        size: 52),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -63,11 +63,29 @@ class AccountsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          for (final account in accounts)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child:
-                  AccountCard(account: account, onTap: () => onEdit(account)),
+          if (accounts.isNotEmpty)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final nameHeight = _accountNameHeight(
+                  context,
+                  accounts,
+                  _accountListNameStyle(context),
+                  constraints.maxWidth - 102,
+                );
+                return Column(
+                  children: [
+                    for (final account in accounts)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: AccountCard(
+                          account: account,
+                          nameHeight: nameHeight,
+                          onTap: () => onEdit(account),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           const SizedBox(height: 20),
           const _SectionTitle(title: 'Реквизиты карт', action: ''),
@@ -93,14 +111,54 @@ class AccountsPage extends StatelessWidget {
   }
 }
 
+TextStyle _accountListNameStyle(BuildContext context) => Theme.of(context)
+    .textTheme
+    .titleMedium!
+    .copyWith(fontWeight: FontWeight.w800);
+
+double _accountNameHeight(
+  BuildContext context,
+  Iterable<BudgetAccount> accounts,
+  TextStyle style,
+  double width,
+) {
+  final textStyle = DefaultTextStyle.of(context).style.merge(style);
+  final painter = TextPainter(
+    textScaler: MediaQuery.textScalerOf(context),
+    textDirection: Directionality.of(context),
+  );
+  var height = 0.0;
+  for (final account in accounts) {
+    painter.text = TextSpan(text: account.name, style: textStyle);
+    painter.layout(maxWidth: math.max(1, width));
+    height = math.max(height, painter.height);
+  }
+  painter.dispose();
+  return height.ceilToDouble();
+}
+
 class AccountCard extends StatelessWidget {
-  const AccountCard({super.key, required this.account, required this.onTap});
+  const AccountCard({
+    super.key,
+    required this.account,
+    required this.onTap,
+    this.nameHeight = 0,
+  });
   final BudgetAccount account;
   final VoidCallback onTap;
+  final double nameHeight;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final amountStyle = theme.textTheme.titleMedium!.copyWith(
+      color: _accentFor(context, account.color),
+      fontWeight: FontWeight.w800,
+    );
+    final amountHeight =
+        MediaQuery.textScalerOf(context).scale(amountStyle.fontSize!) *
+                (amountStyle.height ?? 1.5) +
+            2;
     return Material(
       color: colors.surface,
       shape: _panelShape(context),
@@ -116,27 +174,33 @@ class AccountCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  material.Text(account.name,
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800)),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: nameHeight),
+                    child: material.Text(account.name,
+                        style: _accountListNameStyle(context)),
+                  ),
                   const SizedBox(height: 3),
                   Text(account.type,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: colors.onSurfaceVariant)),
                   const SizedBox(height: 3),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: MoneyText(_money(account.balance),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: _accentFor(context, account.color),
-                          fontWeight: FontWeight.w800,
-                        )),
+                  SizedBox(
+                    width: double.infinity,
+                    height: amountHeight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: MoneyText(_money(account.balance),
+                          style: amountStyle),
+                    ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+            Icon(Icons.chevron_right_rounded,
+                size: 24, color: colors.onSurfaceVariant),
           ]),
         ),
       ),
@@ -160,64 +224,73 @@ class CardDetailsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return _Card(
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-      child: Row(children: [
-        _OptionIcon(icon: Icons.credit_card_rounded, color: colors.primary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              material.Text(card.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 3),
-              material.Text(
-                '${card.bank} · ${_currencySymbol(card.currency)} · •••• ${card.lastFour}',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.onSurfaceVariant),
-              ),
-            ],
+    return _Cover(
+      padding: const EdgeInsets.fromLTRB(18, 8, 8, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.credit_card_rounded, color: _iris),
+            const Spacer(),
+            IconButton(
+              tooltip: _tr('Копировать номер карты'),
+              onPressed: onCopyNumber,
+              icon: const Icon(Icons.copy_outlined, size: 20, color: _ink),
+            ),
+            PopupMenuButton<VoidCallback>(
+              icon: const Icon(Icons.more_horiz_rounded, size: 22, color: _ink),
+              tooltip: _tr('Действия с картой'),
+              position: PopupMenuPosition.under,
+              color: colors.surface,
+              surfaceTintColor: Colors.transparent,
+              shape: _panelShape(context, radius: 16),
+              onSelected: (action) => action(),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: onEdit,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: _OptionIcon(
+                        icon: Icons.edit_outlined, color: colors.primary),
+                    title: const Text('Редактировать'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: onDelete,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: _OptionIcon(
+                        icon: Icons.delete_outline_rounded,
+                        color: colors.error),
+                    title:
+                        Text('Удалить', style: TextStyle(color: colors.error)),
+                  ),
+                ),
+              ],
+            ),
+          ]),
+          const SizedBox(height: 8),
+          material.Text(card.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleLarge?.copyWith(color: _ink)),
+          const SizedBox(height: 3),
+          material.Text(
+            '${card.bank} · ${_currencySymbol(card.currency)}',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: const Color(0xFFDCE0FA)),
           ),
-        ),
-        IconButton(
-          tooltip: _tr('Копировать номер карты'),
-          onPressed: onCopyNumber,
-          icon: const Icon(Icons.copy_outlined, size: 20),
-        ),
-        PopupMenuButton<VoidCallback>(
-          icon: const Icon(Icons.more_horiz_rounded, size: 22),
-          tooltip: _tr('Действия с картой'),
-          position: PopupMenuPosition.under,
-          color: colors.surface,
-          surfaceTintColor: Colors.transparent,
-          shape: _panelShape(context, radius: 16),
-          onSelected: (action) => action(),
-          itemBuilder: (context) => [
-            PopupMenuItem(
-              value: onEdit,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: _OptionIcon(
-                    icon: Icons.edit_outlined, color: colors.primary),
-                title: const Text('Редактировать'),
-              ),
+          const SizedBox(height: 14),
+          material.Text(
+            '••••  ${card.lastFour}',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: _ink,
+              letterSpacing: 2,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-            PopupMenuItem(
-              value: onDelete,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: _OptionIcon(
-                    icon: Icons.delete_outline_rounded, color: colors.error),
-                title: Text('Удалить', style: TextStyle(color: colors.error)),
-              ),
-            ),
-          ],
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -262,6 +335,7 @@ class _CardDetailsFormSheetState extends State<CardDetailsFormSheet> {
 
   void _save() {
     final enteredNumber = number.text.trim();
+    final enteredExpiry = expiry.text.trim();
     final storedNumber = widget.card?.number;
     // Older versions saved only the last four digits.
     final keptLegacyNumber = storedNumber != null &&
@@ -274,7 +348,12 @@ class _CardDetailsFormSheetState extends State<CardDetailsFormSheet> {
             : !keptLegacyNumber &&
                     !RegExp(r'^\d{12,19}$').hasMatch(enteredNumber)
                 ? 'Введите полный номер карты'
-                : null;
+                : enteredExpiry.isNotEmpty &&
+                        enteredExpiry != widget.card?.expiry &&
+                        !RegExp(r'^(0[1-9]|1[0-2])/\d{2}$')
+                            .hasMatch(enteredExpiry)
+                    ? 'Введите срок в формате ММ/ГГ'
+                    : null;
     if (error != null) {
       setState(() => _validationError = error);
       return;
@@ -286,7 +365,7 @@ class _CardDetailsFormSheetState extends State<CardDetailsFormSheet> {
         bank.text.trim(),
         currency,
         enteredNumber,
-        expiry.text.trim(),
+        enteredExpiry,
       ),
     );
   }
@@ -342,6 +421,7 @@ class _CardDetailsFormSheetState extends State<CardDetailsFormSheet> {
           const SizedBox(height: 10),
           TextField(
               controller: expiry,
+              onChanged: _clearValidationError,
               keyboardType: TextInputType.datetime,
               textInputAction: TextInputAction.done,
               maxLength: 5,
@@ -378,26 +458,38 @@ class CategoriesPage extends StatefulWidget {
 
 class _CategoriesPageState extends State<CategoriesPage> {
   Future<void> _edit(FinanceCategory? category) async {
-    final name = await _showCategoryNameSheet(context, category?.name);
-    if (!mounted || name == null || name.isEmpty || name == category?.name) {
-      return;
-    }
-    final duplicate = widget.categories.any((item) =>
-        item != category && item.name.toLowerCase() == name.toLowerCase());
-    if (duplicate) {
-      if (mounted) _showNotice(context, 'Категория с таким названием уже есть');
-      return;
-    }
+    final name = await _showCategoryNameSheet(
+      context,
+      category?.name,
+      widget.categories
+          .where((item) => item != category)
+          .map((item) => item.name),
+    );
+    if (!mounted || name == null || name == category?.name) return;
     final previousName = category?.name;
     setState(() {
       if (category == null) {
-        widget.categories
-            .add(FinanceCategory(name, Icons.sell_rounded, _amber));
+        widget.categories.add(FinanceCategory(name, Icons.sell_rounded, _iris));
       } else {
         category.name = name;
       }
     });
     if (previousName != null) widget.onRenamed(previousName, name);
+    widget.onChanged();
+  }
+
+  Future<void> _delete(FinanceCategory category) async {
+    final confirmed = await _confirmCoinlyAction(
+      context,
+      title: 'Удалить категорию?',
+      description:
+          'Существующие операции сохранят эту категорию. Для связанных шаблонов нужно будет выбрать другую.',
+      confirmLabel: 'Удалить',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
+    );
+    if (!mounted || confirmed != true || widget.categories.length < 2) return;
+    setState(() => widget.categories.remove(category));
     widget.onChanged();
   }
 
@@ -432,10 +524,8 @@ class _CategoriesPageState extends State<CategoriesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Категории',
-              style: theme.textTheme.headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 12),
+          const _PageTitle('Категории'),
+          const SizedBox(height: 16),
           _SummaryCard(
             accent: accent,
             child: Column(
@@ -448,10 +538,12 @@ class _CategoriesPageState extends State<CategoriesPage> {
                         text: '${_tr('Расходы')} · ${_monthTitle(range.start)}',
                         amount: _money(monthTotal),
                         color: accent,
+                        prominent: true,
                       ),
                     ),
                     const SizedBox(width: 12),
-                    _OptionIcon(icon: Icons.sell_outlined, color: accent),
+                    _OptionIcon(
+                        icon: Icons.sell_outlined, color: accent, size: 52),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -478,7 +570,8 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       contentPadding: const EdgeInsets.only(left: 14, right: 4),
                       leading: _OptionIcon(
                           icon: category.icon, color: category.color),
-                      title: material.Text(category.name,
+                      title: material.Text(
+                          _categoryLabel(category.name, category.icon),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                           )),
@@ -495,10 +588,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                     tooltip: _tr('Удалить'),
                     onPressed: widget.categories.length == 1
                         ? null
-                        : () {
-                            setState(() => widget.categories.remove(category));
-                            widget.onChanged();
-                          },
+                        : () => _delete(category),
                     icon: const Icon(Icons.delete_outline_rounded, size: 20),
                     color: colors.error,
                   ),

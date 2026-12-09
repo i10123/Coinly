@@ -15,20 +15,12 @@ class LaunchSplashPage extends StatelessWidget {
               child: child,
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(32)),
-                child: Image(
-                  image: AssetImage('assets/images/coinly_logo.jpg'),
-                  width: 92,
-                  height: 92,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const SizedBox(height: 16),
+              const _CoinlyMark(size: 88),
+              const SizedBox(height: 20),
               const Text('Coinly',
                   style: TextStyle(
-                      fontSize: 29,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 37,
+                      fontWeight: FontWeight.w800,
                       letterSpacing: -1.15)),
               const SizedBox(height: 5),
               Text('Личный бюджет',
@@ -74,15 +66,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Future<void> _selectLanguage() async {
-    final selected = await showDialog<AppLanguage>(
+    final selected = await _showLanguagePicker(
       context: context,
-      animationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      builder: (context) => _LanguagePickerDialog(
-        title: 'Выберите язык',
-        selected: widget.language,
-      ),
+      title: 'Выберите язык',
+      selected: widget.language,
     );
     if (!mounted || selected == null || selected == widget.language) return;
     await widget.onLanguageChanged(selected);
@@ -92,85 +79,95 @@ class _OnboardingPageState extends State<OnboardingPage> {
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
           child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                    minHeight: math.max(0, constraints.maxHeight - 28)),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: _OnboardingLanguageButton(
-                        language: widget.language,
-                        enabled: !_working,
-                        onTap: _selectLanguage,
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 650;
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                      minHeight: math.max(0, constraints.maxHeight - 40)),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: _OnboardingLanguageButton(
+                          language: widget.language,
+                          enabled: !_working,
+                          onTap: _selectLanguage,
+                        ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 20),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 380),
-                          child: _SummaryCard(
-                            accent: _amber,
-                            child: Column(
-                              children: [
-                                const _OptionIcon(
-                                    icon: Icons.explore_rounded, color: _amber),
-                                const SizedBox(height: 14),
-                                Text('Как начнём?',
-                                    textAlign: TextAlign.center,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineSmall
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.w800)),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Можно пройти короткое знакомство с интерфейсом на примере. После него все тестовые данные будут удалены.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                      height: 1.45),
-                                ),
-                              ],
+                      Padding(
+                        padding:
+                            EdgeInsets.symmetric(vertical: compact ? 12 : 20),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 380),
+                            child: _Cover(
+                              padding: EdgeInsets.all(compact ? 18 : 26),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _CoinlyMark(size: compact ? 44 : 62),
+                                  SizedBox(height: compact ? 12 : 26),
+                                  Text('Coinly',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .displayLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            color: _ink,
+                                            fontSize: compact ? 36 : 52,
+                                          )),
+                                  SizedBox(height: compact ? 8 : 16),
+                                  Text('Как начнём?',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(color: _ink)),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Можно пройти короткое знакомство с интерфейсом на примере. После него все тестовые данные будут удалены.',
+                                    style: TextStyle(
+                                        color: const Color(0xFFDCE0FA),
+                                        fontSize: compact ? 13 : 15,
+                                        height: 1.4),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: _working ? null : () => _finish(true),
-                            icon: _working
-                                ? MediaQuery.disableAnimationsOf(context)
-                                    ? const Icon(Icons.hourglass_top_rounded)
-                                    : const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2))
-                                : const Icon(Icons.explore_rounded),
-                            label: const Text('Ознакомиться с интерфейсом',
-                                textAlign: TextAlign.center),
-                          ),
-                          const SizedBox(height: 10),
-                          OutlinedButton(
-                            onPressed: _working ? null : () => _finish(false),
-                            child: const Text('Начать с чистого листа',
-                                textAlign: TextAlign.center),
-                          ),
-                        ]),
-                  ],
+                      Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: _working ? null : () => _finish(true),
+                              icon: _working
+                                  ? MediaQuery.disableAnimationsOf(context)
+                                      ? const Icon(Icons.hourglass_top_rounded)
+                                      : const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2))
+                                  : const Icon(Icons.explore_rounded),
+                              label: const Text('Ознакомиться с интерфейсом',
+                                  textAlign: TextAlign.center),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton(
+                              onPressed: _working ? null : () => _finish(false),
+                              child: const Text('Начать с чистого листа',
+                                  textAlign: TextAlign.center),
+                            ),
+                          ]),
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       );
@@ -201,7 +198,7 @@ class _OnboardingLanguageButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _OptionIcon(icon: Icons.language_rounded, color: colors.primary),
+              _LanguageFlag(language: language),
               const SizedBox(width: 8),
               Flexible(
                 child: Column(
@@ -229,48 +226,63 @@ class _OnboardingLanguageButton extends StatelessWidget {
   }
 }
 
-class _LanguagePickerDialog extends StatelessWidget {
-  const _LanguagePickerDialog({
-    required this.title,
-    required this.selected,
-  });
-
-  final String title;
-  final AppLanguage selected;
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: _panelShape(context, radius: 22),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _SheetHeading(
-                title: title,
-                icon: Icons.language_rounded,
-                onClose: () => Navigator.pop(context),
-              ),
-              const SizedBox(height: 12),
-              for (final language in AppLanguage.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+Future<AppLanguage?> _showLanguagePicker({
+  required BuildContext context,
+  required String title,
+  required AppLanguage selected,
+}) =>
+    _showCoinlySheet<AppLanguage>(
+      context,
+      (context) {
+        final colors = Theme.of(context).colorScheme;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SheetHeading(
+              title: title,
+              icon: Icons.language_rounded,
+              onClose: () => Navigator.pop(context),
+            ),
+            const SizedBox(height: 12),
+            for (final language in AppLanguage.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Semantics(
+                  selected: language == selected,
                   child: _SheetOption(
                     label: Text(language.label),
+                    leading: _LanguageFlag(language: language),
                     icon: Icons.language_rounded,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: colors.primary,
                     trailing: language == selected
-                        ? Icon(
-                            Icons.check_circle_rounded,
-                            color: Theme.of(context).colorScheme.primary,
-                          )
+                        ? Icon(Icons.check_circle_rounded,
+                            color: colors.primary)
                         : const SizedBox.shrink(),
                     onTap: () => Navigator.pop(context, language),
                   ),
                 ),
-            ],
+              ),
+          ],
+        );
+      },
+    );
+
+class _LanguageFlag extends StatelessWidget {
+  const _LanguageFlag({required this.language});
+
+  final AppLanguage language;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: 38,
+          child: Center(
+            child: material.Text(
+              language.flag,
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(fontSize: 24),
+            ),
           ),
         ),
       );

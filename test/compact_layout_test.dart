@@ -36,6 +36,25 @@ void main() {
         greaterThan(tester.getBottomLeft(income).dy));
   });
 
+  testWidgets('Analytics can open the year of an expense made in February',
+      (tester) async {
+    final earliest = DateTime(now.year - 2, 2, 10);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: coinly.AnalyticsPage(
+          transactions: [expense.copyWith(date: earliest)],
+          balance: 0,
+          accountNames: const {},
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Год'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '${now.year} г.'));
+    await tester.pumpAndSettle();
+    expect(find.text('${earliest.year} г.'), findsOneWidget);
+  });
+
   testWidgets(
       'history builds long lists on demand and keeps first tour target mounted',
       (tester) async {

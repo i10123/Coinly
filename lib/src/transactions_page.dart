@@ -93,8 +93,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
           isSelected: active,
           style: IconButton.styleFrom(
             foregroundColor: active ? colors.primary : colors.onSurfaceVariant,
-            backgroundColor:
-                active ? colors.primary.withValues(alpha: .12) : null,
+            backgroundColor: active ? colors.primaryContainer : colors.surface,
           ),
           icon: Icon(icon, size: 22),
         ),
@@ -157,13 +156,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Text(
-                'Операции',
-                style: theme.textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
-              ),
-            ),
+            const Expanded(child: _PageTitle('Операции')),
             _headerButton(
               context,
               icon: _searchOpen ? Icons.search_off_rounded : Icons.search,
@@ -171,6 +164,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
               active: _searchOpen,
               onPressed: _toggleSearch,
             ),
+            const SizedBox(width: 6),
             _headerButton(
               context,
               icon: Icons.tune_rounded,
@@ -208,6 +202,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
         const SizedBox(height: 12),
         _SummaryCard(
           accent: colors.primary,
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -223,8 +218,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     child: Text(
                       _monthTitle(selectedMonth),
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                      style: theme.textTheme.titleMedium,
                     ),
                   ),
                   IconButton(
@@ -245,8 +239,10 @@ class _TransactionsPageState extends State<TransactionsPage> {
                   ),
                 ),
               const SizedBox(height: 8),
-              Row(
-                children: [
+              _Card(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(children: [
                   Expanded(
                     child: _Total(
                       text: 'Доходы',
@@ -266,7 +262,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                       color: _coral,
                     ),
                   ),
-                ],
+                ]),
               ),
               if (filter.extraFilterCount > 0) ...[
                 const SizedBox(height: 6),
@@ -315,22 +311,37 @@ class _TransactionsPageState extends State<TransactionsPage> {
             ]),
           ),
         if (visibleTransactions.isNotEmpty)
-          TransactionTile(
-            key: widget.tourTransactionKey,
-            item: visibleTransactions.first,
-            onTap: () => widget.onEdit(visibleTransactions.first),
+          _Card(
+            padding: EdgeInsets.zero,
+            child: TransactionTile(
+              key: widget.tourTransactionKey,
+              item: visibleTransactions.first,
+              onTap: () => widget.onEdit(visibleTransactions.first),
+            ),
           ),
       ],
     );
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          20 + MediaQuery.paddingOf(context).bottom,
+        ),
         itemCount: math.max(1, visibleTransactions.length),
         itemBuilder: (context, index) {
           if (index == 0) return header;
           final item = visibleTransactions[index];
-          return TransactionTile(item: item, onTap: () => widget.onEdit(item));
+          return Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _Card(
+              padding: EdgeInsets.zero,
+              child:
+                  TransactionTile(item: item, onTap: () => widget.onEdit(item)),
+            ),
+          );
         },
       ),
     );
@@ -436,7 +447,7 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
           ChoiceGrid(
             items: widget.categories
                 .map((item) => SoftChoiceChip(
-                      label: item.name,
+                      label: _categoryLabel(item.name, item.icon),
                       icon: item.icon,
                       color: item.color,
                       selected: _categories.contains(item.name),

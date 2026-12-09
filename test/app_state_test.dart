@@ -42,6 +42,90 @@ void main() {
         migrated.categories.map((item) => item.name));
   });
 
+  testWidgets('switching tabs keeps the operation search and hidden balance',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final budget = app.AppData.empty();
+    budget.accounts.add(app.BudgetAccount(
+        'Карта', 'Карта', 50, Icons.credit_card_rounded, Colors.blue));
+    await tester.pumpWidget(app.CoinlyApp(
+      storage: _TestStorage(),
+      initialData: budget,
+      initialCards: const [],
+      hasPin: false,
+      biometricsEnabled: false,
+      onboardingCompleted: true,
+      initialLanguage: app.AppLanguage.russian,
+      initialLockDelay: Duration.zero,
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Скрыть баланс'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Операции').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Кофе');
+    await tester.tap(find.text('Главная').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Баланс скрыт'), findsOneWidget);
+    await tester.tap(find.text('Операции').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Кофе'), findsOneWidget);
+  });
+
+  testWidgets('Settings apply the theme transition and localize text actions',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(app.CoinlyApp(
+      storage: _TestStorage(),
+      initialData: app.AppData.empty(),
+      initialCards: const [],
+      hasPin: false,
+      biometricsEnabled: false,
+      onboardingCompleted: true,
+      initialLanguage: app.AppLanguage.russian,
+      initialLockDelay: Duration.zero,
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('Настройки'));
+    await tester.pumpAndSettle();
+    final title = find.text('Настройки').last;
+    await tester.tap(find.text('Светлая тема'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(Theme.of(tester.element(title)).brightness, Brightness.dark);
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(title)).brightness, Brightness.light);
+
+    final credit = find.text('создано nifranchin');
+    await tester.ensureVisible(credit);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(credit).dx,
+        closeTo(tester.getCenter(find.byType(AppBar).last).dx, .5));
+    final locale = MaterialLocalizations.of(tester.element(title));
+    expect(locale.copyButtonLabel, 'Копировать');
+    expect(locale.pasteButtonLabel, 'Вставить');
+
+    final language = find.text('Язык интерфейса');
+    await tester.ensureVisible(language);
+    await tester.pumpAndSettle();
+    await tester.tap(language);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('🇷🇺'), findsOneWidget);
+    expect(find.text('🇬🇧'), findsOneWidget);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    final settings = tester.element(find.text('Settings').last);
+    final english = MaterialLocalizations.of(settings);
+    expect(english.copyButtonLabel, 'Copy');
+    expect(english.pasteButtonLabel, 'Paste');
+  });
+
   testWidgets('reversing a legacy deposit debits only the selected goal',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -108,8 +192,11 @@ void main() {
     await tester.pumpAndSettle();
     for (final step in [1, 2, 3, 4, 5, 6]) {
       expect(find.text('$step / 6'), findsOneWidget);
-      await tester
-          .tapAt(step == 4 ? const Offset(100, 572) : const Offset(155, 150));
+      if (step == 4) {
+        await tester.tap(find.text('Операции').last);
+      } else {
+        await tester.tapAt(const Offset(155, 150));
+      }
       await tester.pumpAndSettle();
     }
     await tester.tap(find.text('Понятно'));

@@ -219,6 +219,35 @@ class ExpenseCategoryData {
   int count;
 }
 
+String _categoryLabel(String name, IconData icon) => switch ((name, icon)) {
+      ('Продукты', Icons.shopping_basket_rounded) ||
+      ('Транспорт', Icons.directions_car_rounded) ||
+      ('Кафе', Icons.local_cafe_rounded) ||
+      ('Дом', Icons.home_rounded) ||
+      ('Здоровье', Icons.favorite_rounded) ||
+      ('Покупки', Icons.shopping_bag_rounded) ||
+      ('Игры', Icons.sports_esports_rounded) ||
+      ('Развлечения', Icons.celebration_rounded) =>
+        _tr(name),
+      _ => name,
+    };
+
+List<FinanceCategory> _categoriesWithHistory(
+  List<FinanceCategory> categories,
+  Iterable<MoneyTransaction> transactions,
+) {
+  final byName = {for (final category in categories) category.name: category};
+  for (final transaction in transactions) {
+    final name = transaction.categoryName;
+    if (name == null || name.isEmpty) continue;
+    byName.putIfAbsent(
+      name,
+      () => FinanceCategory(name, transaction.icon, transaction.color),
+    );
+  }
+  return byName.values.toList();
+}
+
 /// Groups expenses by category, largest first. Colours and icons come from
 /// the category list; deleted categories keep the look of their operations.
 List<ExpenseCategoryData> expenseCategoryTotals(
