@@ -152,177 +152,186 @@ class _TransactionsPageState extends State<TransactionsPage> {
     final totalsLabel = english
         ? 'Filtered totals · $periodLabel'
         : 'Итоги по фильтру · $periodLabel';
-    return PageFrame(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Операции',
-                  style: theme.textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Операции',
+                style: theme.textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
-              _headerButton(
-                context,
-                icon: _searchOpen ? Icons.search_off_rounded : Icons.search,
-                tooltip: 'Поиск',
-                active: _searchOpen,
-                onPressed: _toggleSearch,
-              ),
-              _headerButton(
-                context,
-                icon: Icons.tune_rounded,
-                tooltip: 'Фильтры',
-                active: filter.extraFilterCount > 0,
-                badge: filter.extraFilterCount,
-                onPressed: _openFilters,
-              ),
-            ],
-          ),
-          if (_searchOpen) ...[
-            const SizedBox(height: 16),
-            TextField(
-              controller: _searchController,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              onChanged: (value) =>
-                  setState(() => _filter = _filter.copyWith(query: value)),
-              decoration: InputDecoration(
-                hintText: _tr('Название, категория, счёт или сумма'),
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: _tr('Очистить'),
-                        onPressed: () => setState(() {
-                          _searchController.clear();
-                          _filter = _filter.copyWith(query: '');
-                        }),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-              ),
+            ),
+            _headerButton(
+              context,
+              icon: _searchOpen ? Icons.search_off_rounded : Icons.search,
+              tooltip: 'Поиск',
+              active: _searchOpen,
+              onPressed: _toggleSearch,
+            ),
+            _headerButton(
+              context,
+              icon: Icons.tune_rounded,
+              tooltip: 'Фильтры',
+              active: filter.extraFilterCount > 0,
+              badge: filter.extraFilterCount,
+              onPressed: _openFilters,
             ),
           ],
-          const SizedBox(height: 12),
-          _SummaryCard(
-            accent: colors.primary,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!filter.allTime)
-                  Row(children: [
-                    IconButton(
-                      tooltip: _tr('Предыдущий месяц'),
-                      onPressed: () => setState(() => selectedMonth = DateTime(
-                          selectedMonth.year, selectedMonth.month - 1)),
-                      icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        if (_searchOpen) ...[
+          const SizedBox(height: 16),
+          TextField(
+            controller: _searchController,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: (value) =>
+                setState(() => _filter = _filter.copyWith(query: value)),
+            decoration: InputDecoration(
+              hintText: _tr('Название, категория, счёт или сумма'),
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: _tr('Очистить'),
+                      onPressed: () => setState(() {
+                        _searchController.clear();
+                        _filter = _filter.copyWith(query: '');
+                      }),
+                      icon: const Icon(Icons.close_rounded),
                     ),
-                    Expanded(
-                      child: Text(
-                        _monthTitle(selectedMonth),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: _tr('Следующий месяц'),
-                      onPressed: canGoNext
-                          ? () => setState(() => selectedMonth = nextMonth)
-                          : null,
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ]),
-                if (filter.isActive)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 8),
-                    child: Text(
-                      totalsLabel,
-                      style: theme.textTheme.labelLarge
-                          ?.copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _Total(
-                        text: 'Доходы',
-                        amount: '+ ${_money(income)}',
-                        color: _mint,
-                      ),
-                    ),
-                    SizedBox(
-                      height: 36,
-                      child: VerticalDivider(color: colors.outlineVariant),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _Total(
-                        text: 'Расходы',
-                        amount: '− ${_money(expense)}',
-                        color: _coral,
-                      ),
-                    ),
-                  ],
-                ),
-                if (filter.extraFilterCount > 0) ...[
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      onPressed: _resetFilters,
-                      child: const Text('Сбросить фильтры'),
-                    ),
-                  ),
-                ],
-              ],
             ),
           ),
-          const SizedBox(height: 14),
-          PillSelector<TransactionKind?>(
-            value: selectedType,
-            onChanged: (value) => setState(() => selectedType = value),
-            options: const [
-              SelectorOption<TransactionKind?>(null, 'Все'),
-              SelectorOption<TransactionKind?>(
-                  TransactionKind.expense, 'Расходы'),
-              SelectorOption<TransactionKind?>(
-                  TransactionKind.income, 'Доходы'),
-              SelectorOption<TransactionKind?>(
-                  TransactionKind.transfer, 'Переводы'),
-            ],
-          ),
-          const SizedBox(height: 26),
-          const _SectionTitle(title: 'История операций', action: ''),
-          const SizedBox(height: 8),
-          if (visibleTransactions.isEmpty)
-            _Card(
-              child: Row(children: [
-                _OptionIcon(
-                    icon: Icons.receipt_long_rounded, color: colors.primary),
-                const SizedBox(width: 12),
-                Expanded(
+        ],
+        const SizedBox(height: 12),
+        _SummaryCard(
+          accent: colors.primary,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!filter.allTime)
+                Row(children: [
+                  IconButton(
+                    tooltip: _tr('Предыдущий месяц'),
+                    onPressed: () => setState(() => selectedMonth =
+                        DateTime(selectedMonth.year, selectedMonth.month - 1)),
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Expanded(
+                    child: Text(
+                      _monthTitle(selectedMonth),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: _tr('Следующий месяц'),
+                    onPressed: canGoNext
+                        ? () => setState(() => selectedMonth = nextMonth)
+                        : null,
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ]),
+              if (filter.isActive)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
                   child: Text(
-                    filter.isActive
-                        ? 'Ничего не найдено'
-                        : 'Нет операций за этот период',
-                    style: theme.textTheme.bodyMedium
+                    totalsLabel,
+                    style: theme.textTheme.labelLarge
                         ?.copyWith(color: colors.onSurfaceVariant),
                   ),
                 ),
-              ]),
-            ),
-          for (final (index, item) in visibleTransactions.indexed)
-            TransactionTile(
-              key: index == 0 ? widget.tourTransactionKey : null,
-              item: item,
-              onTap: () => widget.onEdit(item),
-            ),
-        ],
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _Total(
+                      text: 'Доходы',
+                      amount: '+ ${_money(income)}',
+                      color: _mint,
+                    ),
+                  ),
+                  SizedBox(
+                    height: 36,
+                    child: VerticalDivider(color: colors.outlineVariant),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _Total(
+                      text: 'Расходы',
+                      amount: '− ${_money(expense)}',
+                      color: _coral,
+                    ),
+                  ),
+                ],
+              ),
+              if (filter.extraFilterCount > 0) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: _resetFilters,
+                    child: const Text('Сбросить фильтры'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        PillSelector<TransactionKind?>(
+          value: selectedType,
+          onChanged: (value) => setState(() => selectedType = value),
+          options: const [
+            SelectorOption<TransactionKind?>(null, 'Все'),
+            SelectorOption<TransactionKind?>(
+                TransactionKind.expense, 'Расходы'),
+            SelectorOption<TransactionKind?>(TransactionKind.income, 'Доходы'),
+            SelectorOption<TransactionKind?>(
+                TransactionKind.transfer, 'Переводы'),
+          ],
+        ),
+        const SizedBox(height: 26),
+        const _SectionTitle(title: 'История операций', action: ''),
+        const SizedBox(height: 8),
+        if (visibleTransactions.isEmpty)
+          _Card(
+            child: Row(children: [
+              _OptionIcon(
+                  icon: Icons.receipt_long_rounded, color: colors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  filter.isActive
+                      ? 'Ничего не найдено'
+                      : 'Нет операций за этот период',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ),
+            ]),
+          ),
+        if (visibleTransactions.isNotEmpty)
+          TransactionTile(
+            key: widget.tourTransactionKey,
+            item: visibleTransactions.first,
+            onTap: () => widget.onEdit(visibleTransactions.first),
+          ),
+      ],
+    );
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        itemCount: math.max(1, visibleTransactions.length),
+        itemBuilder: (context, index) {
+          if (index == 0) return header;
+          final item = visibleTransactions[index];
+          return TransactionTile(item: item, onTap: () => widget.onEdit(item));
+        },
       ),
     );
   }

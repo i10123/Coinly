@@ -51,7 +51,7 @@ class OnboardingPage extends StatefulWidget {
 
   final AppLanguage language;
   final Future<void> Function(AppLanguage language) onLanguageChanged;
-  final Future<void> Function(bool loadDemo) onComplete;
+  final Future<void> Function(bool startInterfaceTour) onComplete;
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
@@ -90,91 +90,87 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton.icon(
-                  onPressed: _working ? null : () => _finish(true),
-                  icon: _working
-                      ? MediaQuery.disableAnimationsOf(context)
-                          ? const Icon(Icons.hourglass_top_rounded)
-                          : const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                      : const Icon(Icons.explore_rounded),
-                  label: const Text('Ознакомиться с интерфейсом'),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  onPressed: _working ? null : () => _finish(false),
-                  child: const Text('Я уже использовал это приложение'),
-                ),
-              ],
-            ),
-          ),
-        ),
         body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: _OnboardingLanguageButton(
-                    language: widget.language,
-                    enabled: !_working,
-                    onTap: _selectLanguage,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 380),
-                      child: _SummaryCard(
-                        accent: _amber,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const _OptionIcon(
-                                icon: Icons.explore_rounded, color: _amber),
-                            const SizedBox(height: 14),
-                            Text(
-                              'Как начнём?',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    minHeight: math.max(0, constraints.maxHeight - 28)),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _OnboardingLanguageButton(
+                        language: widget.language,
+                        enabled: !_working,
+                        onTap: _selectLanguage,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 380),
+                          child: _SummaryCard(
+                            accent: _amber,
+                            child: Column(
+                              children: [
+                                const _OptionIcon(
+                                    icon: Icons.explore_rounded, color: _amber),
+                                const SizedBox(height: 14),
+                                Text('Как начнём?',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineSmall
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Можно пройти короткое знакомство с интерфейсом на примере. После него все тестовые данные будут удалены.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      height: 1.45),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Можно пройти короткое знакомство с интерфейсом на примере. После него все тестовые данные будут удалены.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                                height: 1.45,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _working ? null : () => _finish(true),
+                            icon: _working
+                                ? MediaQuery.disableAnimationsOf(context)
+                                    ? const Icon(Icons.hourglass_top_rounded)
+                                    : const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2))
+                                : const Icon(Icons.explore_rounded),
+                            label: const Text('Ознакомиться с интерфейсом',
+                                textAlign: TextAlign.center),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            onPressed: _working ? null : () => _finish(false),
+                            child: const Text('Начать с чистого листа',
+                                textAlign: TextAlign.center),
+                          ),
+                        ]),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       );

@@ -16,6 +16,7 @@ enum DebtDirection {
 
 class DebtChange {
   const DebtChange(this.direction, this.person, this.cents, this.note);
+  static const _maxCents = 99999999999999;
 
   final DebtDirection direction;
   final String person;
@@ -57,7 +58,7 @@ class DebtChange {
         person == null ||
         cents == null ||
         cents == 0 ||
-        cents.abs() >= 100000000000000) {
+        cents.abs() > _maxCents) {
       return null;
     }
     final delta = direction == DebtDirection.receivable ? -cents : cents;
@@ -510,6 +511,10 @@ class _DebtFormState extends State<_DebtForm> {
       return;
     }
     final cents = (amount * 100).round();
+    if (cents == 0 || cents > DebtChange._maxCents) {
+      setState(() => _error = 'Введите корректную сумму');
+      return;
+    }
     if (_returning && cents > widget.remaining!) {
       setState(() => _error = 'Возврат превышает остаток долга');
       return;

@@ -6,61 +6,54 @@ Future<T?> _showCoinlySheet<T>(
   bool dismissible = true,
   bool smoothKeyboard = false,
   AnimationStyle? animationStyle,
-}) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      isDismissible: dismissible,
-      enableDrag: dismissible,
-      showDragHandle: dismissible,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : animationStyle,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (context) {
-        final animateKeyboard = smoothKeyboard &&
-            Theme.of(context).platform == TargetPlatform.android &&
-            !MediaQuery.disableAnimationsOf(context);
-        final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
-        final content = SafeArea(
-          top: false,
-          bottom: !animateKeyboard,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * .8),
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(20, dismissible ? 0 : 14, 20, 20),
-              child: builder(context),
-            ),
+}) {
+  final contents = Builder(builder: builder);
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    isDismissible: dismissible,
+    enableDrag: dismissible,
+    showDragHandle: dismissible,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : animationStyle,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    builder: (context) {
+      final reserveNavigationBar = smoothKeyboard &&
+          Theme.of(context).platform == TargetPlatform.android &&
+          !MediaQuery.disableAnimationsOf(context);
+      final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+      final content = SafeArea(
+        top: false,
+        bottom: !reserveNavigationBar,
+        child: ConstrainedBox(
+          constraints:
+              BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(20, dismissible ? 0 : 14, 20, 20),
+            child: contents,
           ),
-        );
-        if (!animateKeyboard) {
-          return Padding(
-            padding: EdgeInsets.only(bottom: keyboardHeight),
-            child: content,
-          );
-        }
-        // Move the navigation-bar and keyboard spacing together as the IME opens.
-        return AnimatedPadding(
-          duration: const Duration(milliseconds: 16),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.only(
-            bottom: math.max(
-              keyboardHeight,
-              MediaQuery.viewPaddingOf(context).bottom,
-            ),
-          ),
-          child: content,
-        );
-      },
-    );
+        ),
+      );
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: reserveNavigationBar
+              ? math.max(
+                  keyboardHeight, MediaQuery.viewPaddingOf(context).bottom)
+              : keyboardHeight,
+        ),
+        child: content,
+      );
+    },
+  );
+}
 
 class _SheetHeading extends StatelessWidget {
   const _SheetHeading({

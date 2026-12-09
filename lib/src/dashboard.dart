@@ -358,16 +358,17 @@ class _BalanceGoalsCarouselState extends State<BalanceGoalsCarousel> {
   @override
   Widget build(BuildContext context) {
     final count = math.max(2, widget.goals.length + 1);
-    if (_page >= count) _page = count - 1;
-    final colors = Theme.of(context).colorScheme;
     final textGrowth =
         math.max(0.0, MediaQuery.textScalerOf(context).scale(16) - 16);
+    final indicatorHeight = count > 5
+        ? math.max(19.0, MediaQuery.textScalerOf(context).scale(14) + 8)
+        : 19.0;
     return SizedBox(
-      height: 220 + textGrowth * 4,
+      height: 201 + textGrowth * 4 + indicatorHeight,
       child: Stack(
         children: [
           Positioned.fill(
-            bottom: 19,
+            bottom: indicatorHeight,
             child: PageView.builder(
               controller: _controller,
               itemCount: count,
@@ -399,32 +400,59 @@ class _BalanceGoalsCarouselState extends State<BalanceGoalsCarousel> {
             bottom: 4,
             left: 0,
             right: 0,
-            child: Semantics(
-              label: _appLanguage == AppLanguage.english
-                  ? 'Slide ${_page + 1} of $count'
-                  : 'Слайд ${_page + 1} из $count',
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  count,
-                  (index) => AnimatedContainer(
-                    duration: _motionDuration(context, _quickMotion),
-                    curve: _motionCurve,
-                    width: index == _page ? 17 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: index == _page
-                          ? colors.primary
-                          : colors.outlineVariant,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
+            child: _PageIndicator(
+              selected: math.min(_page, count - 1),
+              count: count,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PageIndicator extends StatelessWidget {
+  const _PageIndicator({required this.selected, required this.count});
+
+  final int selected;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final label = _appLanguage == AppLanguage.english
+        ? 'Slide ${selected + 1} of $count'
+        : 'Слайд ${selected + 1} из $count';
+    if (count > 5) {
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Center(
+          child: material.Text(
+            '${selected + 1} / $count',
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ),
+      );
+    }
+    return Semantics(
+      label: label,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List.generate(count, (index) {
+          final active = index == selected;
+          return AnimatedContainer(
+            duration: _motionDuration(context, _quickMotion),
+            curve: _motionCurve,
+            width: active ? 17 : 6,
+            height: 6,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              color: active ? colors.primary : colors.outlineVariant,
+              borderRadius: BorderRadius.circular(10),
+            ),
+          );
+        }),
       ),
     );
   }
@@ -668,7 +696,6 @@ class _AccountsOverviewState extends State<AccountsOverview> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final textGrowth =
         math.max(0.0, MediaQuery.textScalerOf(context).scale(14) - 14);
     final cardHeight = 114 + textGrowth * 3;
@@ -697,28 +724,7 @@ class _AccountsOverviewState extends State<AccountsOverview> {
           ),
         ),
         const SizedBox(height: 10),
-        Semantics(
-          label: 'Страница счетов ${selected + 1} из $pageCount',
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(
-              pageCount,
-              (index) => AnimatedContainer(
-                duration: _motionDuration(context, _quickMotion),
-                curve: _motionCurve,
-                width: index == selected ? 16 : 5,
-                height: 5,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: index == selected
-                      ? colors.primary
-                      : colors.outlineVariant,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-          ),
-        ),
+        _PageIndicator(selected: selected, count: pageCount),
       ]);
     });
   }

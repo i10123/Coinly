@@ -72,32 +72,36 @@ class _QuickExpenseStrip extends StatelessWidget {
             label: const Text('Добавить шаблон'),
           )
         else
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final template in templates)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: SizedBox(
-                      width: 186,
-                      child: _SheetOption(
-                        label: material.Text(template.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w800)),
-                        detail: MoneyText(_money(template.amount)),
-                        icon: byName[template.category]?.icon ??
-                            Icons.bolt_rounded,
-                        color: byName[template.category]?.color ?? _amber,
-                        trailing:
-                            const Icon(Icons.chevron_right_rounded, size: 16),
-                        onTap: () => onTap(template),
-                      ),
+          SizedBox(
+            height: 78 +
+                math.max(0.0, MediaQuery.textScalerOf(context).scale(16) - 16) *
+                    3,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemExtent: 196,
+              itemCount: templates.length,
+              itemBuilder: (context, index) {
+                final template = templates[index];
+                final category = byName[template.category];
+                return Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: _SheetOption(
+                    label: material.Text(template.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    detail: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: MoneyText(_money(template.amount)),
                     ),
+                    icon: category?.icon ?? Icons.bolt_rounded,
+                    color: category?.color ?? _amber,
+                    trailing: const Icon(Icons.chevron_right_rounded, size: 16),
+                    onTap: () => onTap(template),
                   ),
-              ],
+                );
+              },
             ),
           ),
       ],

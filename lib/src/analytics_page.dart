@@ -200,27 +200,32 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                 .toList(),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _AnalyticsMetric(
-                  label: 'Доходы',
-                  amount: totals.income,
-                  color: _mint,
-                  icon: Icons.south_west_rounded,
-                ),
-              ),
+          LayoutBuilder(builder: (context, constraints) {
+            final income = _AnalyticsMetric(
+              label: 'Доходы',
+              amount: totals.income,
+              color: _mint,
+              icon: Icons.south_west_rounded,
+            );
+            final expense = _AnalyticsMetric(
+              label: 'Расходы',
+              amount: totals.expense,
+              color: _coral,
+              icon: Icons.north_east_rounded,
+            );
+            final labelSize = MediaQuery.textScalerOf(context).scale(14);
+            if ((constraints.maxWidth - 10) / 2 < 28 + labelSize * 6) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [income, const SizedBox(height: 10), expense],
+              );
+            }
+            return Row(children: [
+              Expanded(child: income),
               const SizedBox(width: 10),
-              Expanded(
-                child: _AnalyticsMetric(
-                  label: 'Расходы',
-                  amount: totals.expense,
-                  color: _coral,
-                  icon: Icons.north_east_rounded,
-                ),
-              ),
-            ],
-          ),
+              Expanded(child: expense),
+            ]);
+          }),
           const SizedBox(height: 24),
           const _SectionTitle(title: 'Расходы по категориям', action: ''),
           const SizedBox(height: 10),

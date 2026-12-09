@@ -18,6 +18,9 @@ const _storedMaterialIcons = <IconData>[
   Icons.shopping_bag_rounded,
   Icons.sports_esports_rounded,
   Icons.celebration_rounded,
+  Icons.swap_horiz_rounded,
+  Icons.north_east_rounded,
+  Icons.south_west_rounded,
 ];
 
 IconData _storedMaterialIcon(int? codePoint, IconData fallback) {
@@ -110,12 +113,19 @@ class MoneyTransaction {
       (item) => item.name == kindName,
       orElse: () => TransactionKind.expense,
     );
+    final debt =
+        kind == TransactionKind.debt ? DebtChange.tryFromJson(json) : null;
+    final fallback = kind == TransactionKind.transfer
+        ? Icons.swap_horiz_rounded
+        : debt?.direction.icon ?? Icons.payments_rounded;
+    final codePoint = (json['icon'] as num?)?.toInt();
     return MoneyTransaction(
       json['title'] as String? ?? 'Операция',
       json['subtitle'] as String? ?? '',
       (json['amount'] as num?)?.toDouble() ?? 0,
-      _storedMaterialIcon(
-          (json['icon'] as num?)?.toInt(), Icons.payments_rounded),
+      codePoint == Icons.payments_rounded.codePoint
+          ? fallback
+          : _storedMaterialIcon(codePoint, fallback),
       Color((json['color'] as num?)?.toInt() ?? _amber.toARGB32()),
       kind: kind,
       account: json['account'] as String?,
@@ -123,7 +133,7 @@ class MoneyTransaction {
       date: DateTime.tryParse(json['date'] as String? ?? ''),
       category: _nonEmptyString(json['category']),
       goal: _nonEmptyString(json['goal']),
-      debt: kind == TransactionKind.debt ? DebtChange.tryFromJson(json) : null,
+      debt: debt,
     );
   }
 }

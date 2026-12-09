@@ -59,41 +59,60 @@ class _InterfaceTourOverlay extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
       onTap: ready ? onAdvance : null,
       child: CustomPaint(
         painter: _TourSpotlightPainter(target: target),
         child: CustomSingleChildLayout(
           delegate: _TourMessagePosition(target, topInset, content.arrowDown),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _SummaryCard(
-                accent: colors.primary,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(content.title, style: theme.titleMedium),
-                    const SizedBox(height: 8),
-                    Text(
-                      content.text,
-                      style:
-                          theme.bodyMedium?.copyWith(color: colors.onSurface),
-                    ),
-                    const SizedBox(height: 10),
-                    Text('${step + 1} / 6',
+          child: SingleChildScrollView(
+            key: ValueKey(step),
+            primary: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _SummaryCard(
+                  accent: colors.primary,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                          header: true,
+                          liveRegion: true,
+                          child: Text(content.title, style: theme.titleMedium)),
+                      const SizedBox(height: 8),
+                      Text(
+                        content.text,
                         style:
-                            theme.labelMedium?.copyWith(color: colors.primary)),
-                  ],
+                            theme.bodyMedium?.copyWith(color: colors.onSurface),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 16,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('${step + 1} / 6',
+                              style: theme.labelMedium
+                                  ?.copyWith(color: colors.primary)),
+                          if (!content.arrowDown)
+                            FilledButton.tonal(
+                              onPressed: ready ? onAdvance : null,
+                              child: Text(step == 5 ? 'Понятно' : 'Далее'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (content.arrowDown)
-                const Align(
-                  alignment: Alignment(-.4, 0),
-                  child: Icon(Icons.arrow_downward_rounded,
-                      color: _amber, size: 32),
-                ),
-            ],
+                if (content.arrowDown)
+                  const Align(
+                    alignment: Alignment(-.4, 0),
+                    child: Icon(Icons.arrow_downward_rounded,
+                        color: _amber, size: 32),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -110,7 +129,9 @@ class _TourMessagePosition extends SingleChildLayoutDelegate {
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen().deflate(const EdgeInsets.symmetric(horizontal: 40));
+      constraints
+          .loosen()
+          .deflate(EdgeInsets.fromLTRB(20, topInset + 8, 20, 8));
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {

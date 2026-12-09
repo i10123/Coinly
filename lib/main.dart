@@ -621,7 +621,8 @@ const _englishStrings = <String, String>{
       'Amount saved is less than the recorded account deposits',
   'Сначала отмените пополнения одноимённых целей':
       'Cancel deposits for the goals with this name first',
-  'Выберите цель для отмены пополнения': 'Choose the goal to reverse the deposit from',
+  'Выберите цель для отмены пополнения':
+      'Choose the goal to reverse the deposit from',
   'Для отмены нужен исходный счёт и достаточная сумма в цели':
       'Reversing a deposit requires the original account and sufficient goal savings',
   'Виджеты видны без PIN-кода': 'Widgets are visible without the PIN',
@@ -1008,7 +1009,8 @@ class _CoinlyAppState extends State<CoinlyApp> with WidgetsBindingObserver {
     unawaited(syncHomeWidgets(homeWidgetSnapshot(
       transactions: data.transactions,
       categories: data.categories,
-      balance: data.accounts.fold<double>(0, (total, account) => total + account.balance),
+      balance: data.accounts
+          .fold<double>(0, (total, account) => total + account.balance),
       currency: data.currency,
       hideAmounts: hideAmounts,
     )));
@@ -1187,7 +1189,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     _displayCurrency = _currencySymbol(_currency);
     _cards = widget.initialCards ?? [];
     _tourActive = widget.startInterfaceTour;
-    if (!_tourActive && (widget.initialData == null || widget.initialCards == null)) {
+    if (!_tourActive &&
+        (widget.initialData == null || widget.initialCards == null)) {
       _persist();
     }
     if (_tourActive) {
@@ -1197,8 +1200,13 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     // A widget tap arrives before the app is resumed; handle it after the
     // resume and its PIN check have been applied.
     _lifecycleListener = AppLifecycleListener(
-      onResume: () => WidgetsBinding.instance
-          .addPostFrameCallback((_) => _handleWidgetAction()),
+      onResume: () => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_lastWidgetUpdate case final previous?) {
+          if (!_sameMonth(previous, DateTime.now())) _syncWidgets();
+        }
+        _handleWidgetAction();
+      }),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleWidgetAction());
     _loadWidgetPreference();
@@ -1224,6 +1232,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   late final AppLifecycleListener _lifecycleListener;
   bool? _widgetHidePreference;
   bool _widgetPreferencesLoaded = false;
+  DateTime? _lastWidgetUpdate;
 
   /// Amounts on the home screen are hidden by default when a PIN is set.
   bool get _widgetAmountsHidden => _widgetHidePreference ?? widget.hasPin;
@@ -1276,6 +1285,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   void _syncWidgets() {
     // The guided tour runs on sample data that must not reach the widgets.
     if (_tourActive || !_widgetPreferencesLoaded) return;
+    final now = DateTime.now();
+    _lastWidgetUpdate = now;
     if (_reminderEnabled) _rescheduleReminder();
     unawaited(syncHomeWidgets(homeWidgetSnapshot(
       transactions: _transactions,
@@ -1283,6 +1294,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       balance: _balance,
       currency: _currency,
       hideAmounts: _widgetAmountsHidden,
+      now: now,
     )));
   }
 
@@ -1562,7 +1574,11 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         icon: Icons.delete_outline_rounded,
         destructive: true,
       );
-      if (confirmed != true || !mounted || !_transactions.contains(transaction)) return;
+      if (confirmed != true ||
+          !mounted ||
+          !_transactions.contains(transaction)) {
+        return;
+      }
       setState(() {
         _applyTransaction(transaction, reverse: true);
         _transactions.remove(transaction);
@@ -1811,9 +1827,11 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       context,
       (_) => SavingsGoalSheet(
         goal: goal,
-        existingNames: _goals.where((item) => item != goal).map((item) => item.name),
-        minimumSaved: ambiguous ? 0 : deposits.fold<double>(
-            0, (sum, item) => sum + item.amount.abs()),
+        existingNames:
+            _goals.where((item) => item != goal).map((item) => item.name),
+        minimumSaved: ambiguous
+            ? 0
+            : deposits.fold<double>(0, (sum, item) => sum + item.amount.abs()),
       ),
     );
     if (updated == null || !mounted) return;
@@ -1866,12 +1884,15 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   /// Deposits into savings goals are not edited in the operation form:
   /// they can only be cancelled, returning the money to the account.
   Future<void> _cancelGoalDeposit(MoneyTransaction transaction) async {
-    final candidates = _goals.where((goal) => goal.name == transaction.goal).toList();
+    final candidates =
+        _goals.where((goal) => goal.name == transaction.goal).toList();
     final amount = transaction.amount.abs();
     bool canReverse(SavingsGoal goal) =>
         (goal.saved * 100).round() >= (amount * 100).round();
-    if (_accountByName(transaction.account) == null || !candidates.any(canReverse)) {
-      _showNotice(context, 'Для отмены нужен исходный счёт и достаточная сумма в цели');
+    if (_accountByName(transaction.account) == null ||
+        !candidates.any(canReverse)) {
+      _showNotice(
+          context, 'Для отмены нужен исходный счёт и достаточная сумма в цели');
       return;
     }
     final goal = candidates.length == 1
@@ -1880,13 +1901,17 @@ class _CoinlyHomeState extends State<CoinlyHome> {
             context,
             (sheetContext) => Column(
               children: [
-                const _SheetHeading(title: 'Выберите цель для отмены пополнения', icon: Icons.savings_outlined),
+                const _SheetHeading(
+                    title: 'Выберите цель для отмены пополнения',
+                    icon: Icons.savings_outlined),
                 for (final item in candidates)
                   ListTile(
                     enabled: canReverse(item),
                     title: material.Text(item.name),
-                    subtitle: MoneyText('${_money(item.saved)} / ${_money(item.target)}'),
-                    leading: _OptionIcon(icon: Icons.savings_outlined, color: item.color),
+                    subtitle: MoneyText(
+                        '${_money(item.saved)} / ${_money(item.target)}'),
+                    leading: _OptionIcon(
+                        icon: Icons.savings_outlined, color: item.color),
                     onTap: () => Navigator.pop(sheetContext, item),
                   ),
               ],
@@ -1903,9 +1928,14 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       icon: Icons.undo_rounded,
       destructive: true,
     );
-    if (confirmed != true || !mounted || !_transactions.contains(transaction) ||
-        !_goals.contains(goal) || !canReverse(goal) ||
-        _accountByName(transaction.account) == null) return;
+    if (confirmed != true ||
+        !mounted ||
+        !_transactions.contains(transaction) ||
+        !_goals.contains(goal) ||
+        !canReverse(goal) ||
+        _accountByName(transaction.account) == null) {
+      return;
+    }
     setState(() {
       _applyTransaction(transaction, reverse: true);
       _transactions.remove(transaction);
@@ -3025,7 +3055,7 @@ DateTime _dateOf(MoneyTransaction item) {
   if (item.subtitle.contains('18 августа')) {
     return DateTime(today.year, 8, 18);
   }
-  return today;
+  return DateTime(today.year, today.month, today.day);
 }
 
 bool _sameMonth(DateTime first, DateTime second) =>
