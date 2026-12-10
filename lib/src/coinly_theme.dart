@@ -369,38 +369,10 @@ class _CoinlyMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
         dimension: size,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: _iris,
-            borderRadius: BorderRadius.circular(size * .32),
-          ),
-          child: const CustomPaint(painter: _CoinlyMarkPainter()),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * .28),
+          child:
+              Image.asset('assets/images/coinly_mark.png', fit: BoxFit.cover),
         ),
       );
-}
-
-class _CoinlyMarkPainter extends CustomPainter {
-  const _CoinlyMarkPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final unit = size.width;
-    final ink = Paint()
-      ..color = _navy
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = unit * .077;
-    canvas.drawArc(
-      Rect.fromCircle(
-          center: Offset(unit * .49, unit * .5), radius: unit * .24),
-      .57,
-      5.12,
-      false,
-      ink..style = PaintingStyle.stroke,
-    );
-    canvas.drawCircle(Offset(unit * .66, unit * .50), unit * .058,
-        ink..style = PaintingStyle.fill);
-  }
-
-  @override
-  bool shouldRepaint(_CoinlyMarkPainter oldDelegate) => false;
 }

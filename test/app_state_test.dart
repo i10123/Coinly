@@ -13,6 +13,58 @@ class _TestStorage extends app.AppStorage {
 }
 
 void main() {
+  testWidgets('the debt page compares two extra-payment scenarios',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(app.CoinlyApp(
+      storage: _TestStorage(),
+      initialData: app.AppData.empty(),
+      initialCards: const [],
+      hasPin: false,
+      biometricsEnabled: false,
+      onboardingCompleted: true,
+      initialLanguage: app.AppLanguage.russian,
+      initialLockDelay: Duration.zero,
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    Future<void> tapLabel(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tapLabel('Я должен');
+    await tapLabel('Симулятор погашения кредита');
+    final inputs = find.byType(TextFormField);
+    for (final (index, value) in ['1200', '0', '12', '150', '100'].indexed) {
+      final field = inputs.at(index);
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.enterText(field, value);
+    }
+    await tapLabel('Рассчитать');
+    expect(find.text('Сравнение'), findsOneWidget);
+    expect(find.text('Без досрочных взносов'), findsOneWidget);
+    expect(find.text('Вариант А'), findsOneWidget);
+    expect(find.text('Вариант Б'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('6'), findsWidgets);
+
+    await tapLabel('Один раз');
+    expect(find.text('Сравнение'), findsNothing);
+    await tapLabel('Рассчитать');
+    expect(find.text('11'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   test('transfer and debt icons survive reload, including old generic icons',
       () {
     final operations = [

@@ -20,6 +20,7 @@ class DashboardPage extends StatelessWidget {
     required this.onShowAll,
     required this.onShowAccounts,
     required this.onSettings,
+    this.onScanReceipt,
     this.onCreateFirstAccount,
     this.onEditTransaction,
     this.onDepositGoal,
@@ -45,6 +46,7 @@ class DashboardPage extends StatelessWidget {
   final VoidCallback onShowAll;
   final VoidCallback onShowAccounts;
   final VoidCallback onSettings;
+  final VoidCallback? onScanReceipt;
   final VoidCallback? onCreateFirstAccount;
   final ValueChanged<MoneyTransaction>? onEditTransaction;
   final GlobalKey? tourBalanceKey, tourAccountsKey, tourActionsKey;
@@ -72,7 +74,7 @@ class DashboardPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _TopLine(onSettings: onSettings),
+          _TopLine(onSettings: onSettings, onScanReceipt: onScanReceipt),
           const SizedBox(height: 20),
           BalanceGoalsCarousel(
             key: tourBalanceKey,
@@ -208,8 +210,9 @@ class DashboardPage extends StatelessWidget {
 }
 
 class _TopLine extends StatelessWidget {
-  const _TopLine({required this.onSettings});
+  const _TopLine({required this.onSettings, this.onScanReceipt});
   final VoidCallback onSettings;
+  final VoidCallback? onScanReceipt;
   @override
   Widget build(BuildContext context) => Row(
         children: [
@@ -224,6 +227,14 @@ class _TopLine extends StatelessWidget {
                   fontWeight: FontWeight.w800, fontSize: 26, letterSpacing: -1),
             ),
           ),
+          if (onScanReceipt != null) ...[
+            IconButton.filledTonal(
+              onPressed: onScanReceipt,
+              tooltip: _tr('Сканировать чек'),
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+            ),
+            const SizedBox(width: 6),
+          ],
           IconButton.filledTonal(
             onPressed: onSettings,
             tooltip: _tr('Настройки'),
@@ -817,14 +828,7 @@ class _AccountOverviewCard extends StatelessWidget {
         onTap: onTap,
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _OptionIcon(icon: account.icon, color: account.color),
-              Icon(Icons.remove_rounded,
-                  color: _accentFor(context, _coral), size: 18),
-            ],
-          ),
+          _OptionIcon(icon: account.icon, color: account.color),
           const SizedBox(height: 6),
           Expanded(
             child: material.Text(

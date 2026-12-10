@@ -66,7 +66,7 @@ Copy-Item .\build\app\outputs\flutter-apk\app-release.apk .\coinly.apk -Force
 Такой APK подходит для всех процессоров и весит около 50 МБ. APK только для современных телефонов (arm64) весит около 18 МБ:
 
 ```powershell
-flutter build apk --release --split-per-abi --target-platform android-arm64 --android-project-arg force-version-code-ignoring-abi=true --obfuscate --split-debug-info=build/symbols/<версия>
+flutter build apk --release --split-per-abi --target-platform android-arm64 --android-project-arg force-version-code-ignoring-abi=true --android-project-arg coinly.compactApk=true --obfuscate --split-debug-info=build/symbols/<версия>
 Copy-Item .\build\app\outputs\flutter-apk\app-arm64-v8a-release.apk .\coinly.apk -Force
 ```
 

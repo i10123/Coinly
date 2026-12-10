@@ -2,7 +2,9 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:coinly/main.dart' as coinly;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 
 Future<void> _openForm<T>(
   WidgetTester tester,
@@ -49,6 +51,53 @@ coinly.SavingsGoal _goal(double target, double saved) =>
     coinly.SavingsGoal('Поездка', target, saved, Colors.teal);
 
 void main() {
+  testWidgets('a receipt fills only the amount and requires account selection',
+      (tester) async {
+    const channel = MethodChannel('coinly/receipt_ocr');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'detectCodes') {
+        return <String>[];
+      }
+      return 'Магазин Лавка\n06.12.2024\nИТОГО 11,30';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    coinly.TransactionEditorResult? saved;
+    await _openForm(
+      tester,
+      coinly.AddTransactionSheet(
+        initial: coinly.TransactionKind.expense,
+        accounts: [_account(50)],
+        categories: coinly.AppData.empty().categories,
+        receiptPhoto: XFile('test-receipt.jpg'),
+      ),
+      (coinly.TransactionEditorResult? result) => saved = result,
+    );
+
+    expect(find.text('11,30'), findsOneWidget);
+    expect(find.text('Лавка'), findsNothing);
+    expect(find.text('Сегодня'), findsOneWidget);
+    expect(
+        tester
+            .widgetList<coinly.AccountChoiceGroup>(
+              find.byType(coinly.AccountChoiceGroup),
+            )
+            .single
+            .selected,
+        isNull);
+    await _tapText(tester, 'Сохранить операцию');
+    expect(find.text('Выберите счёт для расхода'), findsOneWidget);
+    expect(saved, isNull);
+    await _tapText(tester, 'Карта');
+    await _tapText(tester, 'Сохранить операцию');
+    expect(saved?.transaction?.account, 'Карта');
+    expect(saved?.transaction?.amount, -11.30);
+    expect(saved?.transaction?.title,
+        coinly.AppData.empty().categories.first.name);
+    expect(DateUtils.dateOnly(saved!.transaction!.date!),
+        DateUtils.dateOnly(DateTime.now()));
+  });
+
   testWidgets('A negative account balance can be edited with cents',
       (tester) async {
     coinly.AccountEditResult? saved;

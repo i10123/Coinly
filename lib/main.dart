@@ -26,11 +26,16 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
         NotificationDetails,
         Priority;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:timezone/timezone.dart' as tz;
+
+import 'src/loan_calculation.dart';
+import 'src/receipt_details.dart';
 
 part 'src/analytics_page.dart';
 part 'src/app_data.dart';
@@ -46,6 +51,7 @@ part 'src/goal_deposit.dart';
 part 'src/home_widgets.dart';
 part 'src/insights.dart';
 part 'src/interface_tour.dart';
+part 'src/loan_simulator.dart';
 part 'src/onboarding.dart';
 part 'src/quick_expenses.dart';
 part 'src/reminders.dart';
@@ -497,6 +503,35 @@ const _englishStrings = <String, String>{
   'Пока нет записей': 'No records yet',
   'Остаток по долгам': 'Outstanding balance',
   'Добавить долг': 'Add debt',
+  'Симулятор погашения кредита': 'Loan repayment simulator',
+  'Симулятор кредита': 'Loan simulator',
+  'Условия кредита': 'Loan terms',
+  'Остаток кредита': 'Remaining principal',
+  'Годовая ставка, %': 'Annual interest rate, %',
+  'Осталось месяцев': 'Remaining months',
+  'Досрочные взносы': 'Extra payments',
+  'Ежемесячно': 'Monthly',
+  'Один раз': 'One time',
+  'К каждому платежу. Ежемесячный платёж сохраняется, срок сокращается.':
+      'Added to each payment. The regular payment stays fixed and the term gets shorter.',
+  'К ближайшему платежу. Ежемесячный платёж сохраняется, срок сокращается.':
+      'Added to the next payment. The regular payment stays fixed and the term gets shorter.',
+  'Взнос для варианта А': 'Extra payment for option A',
+  'Взнос для варианта Б': 'Extra payment for option B',
+  'Введите ставку от 0 до 1000%': 'Enter a rate between 0 and 1000%',
+  'Введите срок от 1 до 600 месяцев': 'Enter a term between 1 and 600 months',
+  'Рассчитать': 'Calculate',
+  'Сравнение': 'Comparison',
+  'Аннуитетный платёж': 'Regular monthly payment',
+  'Аннуитетный график с фиксированной ставкой. Расчёт без комиссий и страховки.':
+      'Fixed-rate amortization. The estimate excludes fees and insurance.',
+  'Без досрочных взносов': 'No extra payments',
+  'Вариант А': 'Option A',
+  'Вариант Б': 'Option B',
+  'Срок, мес.': 'Term, months',
+  'Переплата': 'Interest paid',
+  'Месяцев сэкономлено': 'Months saved',
+  'Экономия на процентах': 'Interest saved',
   'Записать возврат': 'Record repayment',
   'Имя человека': 'Person’s name',
   'Введите имя человека': 'Enter the person’s name',
@@ -588,6 +623,21 @@ const _englishStrings = <String, String>{
       'Balance trend. Tap a point to view its value',
   'Новая операция': 'New transaction',
   'Редактировать операцию': 'Edit transaction',
+  'Сканировать чек': 'Scan receipt',
+  'Новый расход': 'New expense',
+  'В коде нет данных покупки. Сфотографируйте чек целиком.':
+      'The code has no purchase details. Take a photo of the whole receipt.',
+  'Выберите счёт для расхода': 'Choose an account for the expense',
+  'Сумма из QR-кода указана в RUB. Проверьте валюту перед сохранением.':
+      'The QR amount is in RUB. Check the currency before saving.',
+  'Сфотографировать чек': 'Take a receipt photo',
+  'Выбрать фото': 'Choose a photo',
+  'Распознаём чек…': 'Reading receipt…',
+  'Проверьте сумму перед сохранением.': 'Check the amount before saving.',
+  'Сумму не удалось распознать. Попробуйте другое фото или введите её вручную.':
+      'Could not read the amount. Try another photo or enter it manually.',
+  'Не удалось прочитать фото. Попробуйте ещё раз или заполните поля вручную.':
+      'Could not read the photo. Try again or enter the details manually.',
   'Удалить операцию': 'Delete transaction',
   'Категория': 'Category',
   'Выберите счёт': 'Choose an account',
@@ -1500,6 +1550,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
   Future<void> _addTransaction([
     TransactionKind initial = TransactionKind.expense,
     BudgetAccount? initialAccount,
+    XFile? receiptPhoto,
   ]) async {
     if (_accounts.isEmpty) {
       await _showCreateFirstAccountPrompt();
@@ -1510,6 +1561,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       (_) => AddTransactionSheet(
         initial: initial,
         initialAccount: initialAccount,
+        receiptPhoto: receiptPhoto,
         accounts: _accounts,
         categories: _categories,
       ),
@@ -1518,6 +1570,27 @@ class _CoinlyHomeState extends State<CoinlyHome> {
     final created = result?.transaction;
     if (created == null || !mounted) return;
     await _recordTransaction(created);
+  }
+
+  bool _openingReceipt = false;
+
+  Future<void> _scanReceiptFromHeader() async {
+    if (_openingReceipt) return;
+    if (_accounts.isEmpty) {
+      await _showCreateFirstAccountPrompt();
+      return;
+    }
+    _openingReceipt = true;
+    try {
+      final photo = await _pickReceiptPhoto(context);
+      if (mounted && photo != null) {
+        await _addTransaction(TransactionKind.expense, null, photo);
+      }
+    } on PlatformException {
+      if (mounted) _showNotice(context, _receiptPhotoError);
+    } finally {
+      _openingReceipt = false;
+    }
   }
 
   Future<void> _recordTransaction(MoneyTransaction transaction) async {
@@ -2249,6 +2322,8 @@ class _CoinlyHomeState extends State<CoinlyHome> {
         onCreateFirstAccount: _addAccount,
         onEditTransaction: _editTransaction,
         onSettings: _openSettings,
+        onScanReceipt:
+            _supportsReceiptScan(context) ? _scanReceiptFromHeader : null,
       ),
       TransactionsPage(
         tourTransactionKey: _tourActive ? _tourTransactionKey : null,
@@ -2884,19 +2959,19 @@ class SoftChoiceChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
             decoration: BoxDecoration(
               color: selected
-                  ? accent.withValues(alpha: .14)
+                  ? accent.withValues(alpha: .09)
                   : colors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: selected
-                    ? accent.withValues(alpha: .55)
+                    ? accent.withValues(alpha: .72)
                     : colors.outlineVariant,
               ),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 18, color: accent),
+                _interfaceIcon(icon, accent, size: 20, fill: selected ? 1 : 0),
                 const SizedBox(height: 5),
                 Text(
                   label,
@@ -3073,19 +3148,19 @@ class _NavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      (Icons.home_outlined, Icons.home_rounded, 'Главная'),
-      (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Операции'),
-      (
-        Icons.account_balance_wallet_outlined,
-        Icons.account_balance_wallet_rounded,
-        'Счета',
-      ),
-      (Icons.sell_outlined, Icons.sell_rounded, 'Категории'),
-      (Icons.insights_outlined, Icons.insights_rounded, 'Аналитика'),
+      (Symbols.space_dashboard_rounded, 'Главная'),
+      (Symbols.receipt_long_rounded, 'Операции'),
+      (Symbols.account_balance_wallet_rounded, 'Счета'),
+      (Symbols.grid_view_rounded, 'Категории'),
+      (Symbols.bar_chart_4_bars_rounded, 'Аналитика'),
     ];
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final background = theme.scaffoldBackgroundColor;
+    final duration = _motionDuration(context, _quickMotion);
+    final textStyle = theme.textTheme.labelMedium!.copyWith(fontSize: 11);
+    final labelHeight =
+        MediaQuery.textScalerOf(context).scale(15).clamp(15.0, 22.0);
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -3115,105 +3190,86 @@ class _NavBar extends StatelessWidget {
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                 child: Material(
-                  color: colors.surface.withValues(alpha: .90),
+                  color: colors.surfaceContainer.withValues(alpha: .96),
                   shape: _panelShape(context, radius: 26),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final scaler = MediaQuery.textScalerOf(context);
-                      final textStyle = theme.textTheme.labelMedium!.copyWith(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      );
-                      final widths = items.map((item) {
-                        final painter = TextPainter(
-                          text: TextSpan(text: _tr(item.$3), style: textStyle),
-                          textScaler: scaler,
-                          textDirection: Directionality.of(context),
-                        )..layout();
-                        final width = painter.width;
-                        painter.dispose();
-                        return width + 10;
-                      }).toList();
-                      final compact = widths.reduce(math.max) >
-                          constraints.maxWidth / items.length;
-                      final destinations = [
-                        for (final (i, item) in items.indexed)
-                          Expanded(
-                            flex: compact ? math.max(48, widths[i].ceil()) : 1,
-                            child: Semantics(
-                              button: true,
-                              selected: index == i,
-                              label: _tr(item.$3),
-                              excludeSemantics: true,
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    children: [
+                      for (final (i, item) in items.indexed)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: index == i,
+                            label: _tr(item.$2),
+                            excludeSemantics: true,
+                            onTap: () => onChanged(i),
+                            child: InkWell(
                               onTap: () => onChanged(i),
-                              child: InkWell(
-                                onTap: () => onChanged(i),
-                                borderRadius: BorderRadius.circular(18),
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: compact ? 4 : 9,
+                              borderRadius: BorderRadius.circular(18),
+                              child: AnimatedContainer(
+                                duration: duration,
+                                curve: _motionCurve,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: highlightedIndex == i
+                                        ? colors.primary
+                                        : Colors.transparent,
                                   ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      AnimatedContainer(
-                                        duration: _motionDuration(
-                                            context, _quickMotion),
-                                        curve: _motionCurve,
-                                        width: 46,
-                                        height: 30,
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: index == i ||
-                                                  highlightedIndex == i
-                                              ? colors.primaryContainer
-                                              : null,
-                                          border: highlightedIndex == i
-                                              ? Border.all(
-                                                  color: colors.primary)
-                                              : null,
-                                          borderRadius:
-                                              BorderRadius.circular(15),
-                                        ),
-                                        child: Icon(
-                                          index == i ? item.$2 : item.$1,
-                                          color: index == i
-                                              ? colors.primary
-                                              : colors.onSurfaceVariant,
-                                          size: 20,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      item.$1,
+                                      color: index == i
+                                          ? colors.primary
+                                          : colors.onSurfaceVariant,
+                                      size: 23,
+                                      weight: index == i ? 600 : 400,
+                                      fill: index == i ? 1 : 0,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    SizedBox(
+                                      height: labelHeight,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          item.$2,
+                                          maxLines: 1,
+                                          style: textStyle.copyWith(
+                                            fontWeight: index == i
+                                                ? FontWeight.w800
+                                                : FontWeight.w600,
+                                            color: index == i
+                                                ? colors.primary
+                                                : colors.onSurfaceVariant,
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        item.$3,
-                                        textAlign: TextAlign.center,
-                                        style: textStyle.copyWith(
-                                          fontWeight: index == i
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          color: index == i
-                                              ? colors.primary
-                                              : colors.onSurfaceVariant,
-                                        ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    AnimatedContainer(
+                                      duration: duration,
+                                      curve: _motionCurve,
+                                      width: index == i ? 16 : 0,
+                                      height: 3,
+                                      decoration: ShapeDecoration(
+                                        color: colors.primary,
+                                        shape: const StadiumBorder(),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
-                      ];
-                      return compact
-                          ? Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(children: destinations.take(3).toList()),
-                                Row(children: destinations.skip(3).toList()),
-                              ],
-                            )
-                          : Row(children: destinations);
-                    },
+                        ),
+                    ],
                   ),
                 ),
               ),

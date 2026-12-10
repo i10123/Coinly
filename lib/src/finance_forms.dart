@@ -1,5 +1,54 @@
 part of '../main.dart';
 
+const _receiptPhotoError =
+    'Не удалось прочитать фото. Попробуйте ещё раз или заполните поля вручную.';
+
+bool _supportsReceiptScan(BuildContext context) =>
+    switch (Theme.of(context).platform) {
+      TargetPlatform.android || TargetPlatform.iOS => true,
+      _ => false,
+    };
+
+Future<XFile?> _pickReceiptPhoto(BuildContext context) async {
+  final source = await _showCoinlySheet<ImageSource>(
+    context,
+    (context) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SheetHeading(
+          title: 'Сканировать чек',
+          icon: Icons.document_scanner_outlined,
+        ),
+        const SizedBox(height: 16),
+        _SheetOption(
+          icon: Icons.photo_camera_outlined,
+          color: _iris,
+          label: const Text('Сфотографировать чек',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          onTap: () => Navigator.pop(context, ImageSource.camera),
+        ),
+        const SizedBox(height: 8),
+        _SheetOption(
+          icon: Icons.photo_library_outlined,
+          color: _mint,
+          label: const Text('Выбрать фото',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          onTap: () => Navigator.pop(context, ImageSource.gallery),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted || source == null) return null;
+  return ImagePicker().pickImage(
+    source: source,
+    maxWidth: 2400,
+    maxHeight: 3400,
+    imageQuality: 94,
+    requestFullMetadata: false,
+  );
+}
+
 class TransactionEditorResult {
   const TransactionEditorResult.save(this.transaction)
       : deleteRequested = false;
@@ -18,19 +67,22 @@ class AddTransactionSheet extends StatefulWidget {
       required this.accounts,
       required this.categories,
       this.initialAccount,
-      this.transaction});
+      this.transaction,
+      this.receiptPhoto});
   final TransactionKind initial;
   final List<BudgetAccount> accounts;
   final List<FinanceCategory> categories;
   final BudgetAccount? initialAccount;
   final MoneyTransaction? transaction;
+  final XFile? receiptPhoto;
   @override
   State<AddTransactionSheet> createState() => _AddTransactionSheetState();
 }
 
 class _AddTransactionSheetState extends State<AddTransactionSheet> {
   late TransactionKind kind;
-  late BudgetAccount account;
+  BudgetAccount? account;
+  bool _pickedAccount = false;
   late BudgetAccount source;
   late FinanceCategory category;
   late final List<FinanceCategory> _categoryChoices;
@@ -38,6 +90,88 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
   final amount = TextEditingController();
   final title = TextEditingController();
   String? _error;
+  bool _scanningReceipt = false;
+  String? _receiptMessage;
+
+  bool get _canScanReceipt =>
+      widget.transaction == null &&
+      kind == TransactionKind.expense &&
+      _supportsReceiptScan(context);
+
+  Future<void> _scanReceipt() async {
+    FocusScope.of(context).unfocus();
+    try {
+      final photo = await _pickReceiptPhoto(context);
+      if (mounted && photo != null) await _readReceipt(photo);
+    } on PlatformException {
+      if (mounted) setState(() => _receiptMessage = _receiptPhotoError);
+    }
+  }
+
+  Future<void> _readReceipt(XFile photo) async {
+    if (kind != TransactionKind.expense || _scanningReceipt) return;
+    final originalAmount = amount.text;
+    setState(() {
+      _scanningReceipt = true;
+      _receiptMessage = null;
+      _error = null;
+    });
+    try {
+      const channel = MethodChannel('coinly/receipt_ocr');
+      final codes =
+          await channel.invokeListMethod<String>('detectCodes', photo.path) ??
+              [];
+      final fiscal = codes.map(parseFiscalReceiptCode).nonNulls.firstOrNull;
+      if (!mounted || kind != TransactionKind.expense) return;
+      String? text;
+      try {
+        if (fiscal == null) {
+          text = await channel.invokeMethod<String>('recognize', photo.path);
+        }
+      } on PlatformException {
+        if (fiscal == null && codes.isEmpty) rethrow;
+      }
+      if (!mounted || kind != TransactionKind.expense) return;
+      var printedAmount = parseReceiptAmount(text ?? '');
+      if (fiscal == null &&
+          Theme.of(context).platform == TargetPlatform.android &&
+          printedAmount == null) {
+        try {
+          printedAmount = parseReceiptAmount(await channel.invokeMethod<String>(
+                'recognizeReceiptLayout',
+                photo.path,
+              ) ??
+              '');
+        } on PlatformException {
+          // Keep the readable fields from the first pass.
+        }
+      }
+      if (!mounted || kind != TransactionKind.expense) return;
+      final scannedAmount = fiscal ?? printedAmount;
+      setState(() {
+        if (scannedAmount != null && amount.text == originalAmount) {
+          amount.text = scannedAmount.toStringAsFixed(2).replaceAll('.', ',');
+        }
+        if (!_pickedAccount) account = null;
+        _receiptMessage = switch (scannedAmount) {
+          _ when fiscal != null && _displayCurrency != 'RUB' =>
+            'Сумма из QR-кода указана в RUB. Проверьте валюту перед сохранением.',
+          null when codes.isNotEmpty =>
+            'В коде нет данных покупки. Сфотографируйте чек целиком.',
+          null =>
+            'Сумму не удалось распознать. Попробуйте другое фото или введите её вручную.',
+          _ => 'Проверьте сумму перед сохранением.',
+        };
+      });
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _receiptMessage = _receiptPhotoError;
+      });
+    } finally {
+      if (mounted) setState(() => _scanningReceipt = false);
+    }
+  }
 
   @override
   void initState() {
@@ -53,9 +187,15 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       (item) => item.name == transaction?.fromAccount,
       orElse: () => widget.accounts.firstWhere(
         (item) => item != account,
-        orElse: () => account,
+        orElse: () => widget.accounts.first,
       ),
     );
+    if (widget.receiptPhoto case final photo?) {
+      account = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _readReceipt(photo);
+      });
+    }
     _categoryChoices = _categoriesWithHistory(
       widget.categories,
       [if (transaction != null) transaction],
@@ -92,6 +232,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       setState(() => _error = 'Введите сумму операции');
       return;
     }
+    final account = this.account;
+    if (account == null) {
+      setState(() => _error = 'Выберите счёт для расхода');
+      return;
+    }
     final transferring = kind == TransactionKind.transfer;
     if (transferring && source.name == account.name) {
       setState(() => _error = 'Выберите разные счета');
@@ -124,27 +269,62 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final expenseAccountChoice = AccountChoiceGroup(
+      label: 'Списать со счёта',
+      accounts: widget.accounts,
+      selected: account,
+      onChanged: _selectAccount,
+    );
     final fields = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SheetHeading(
-          title: widget.transaction == null
-              ? 'Новая операция'
-              : 'Редактировать операцию',
+          title: widget.receiptPhoto != null
+              ? 'Новый расход'
+              : widget.transaction == null
+                  ? 'Новая операция'
+                  : 'Редактировать операцию',
           icon: Icons.receipt_long_rounded,
           onClose: () => Navigator.pop(context),
         ),
         const SizedBox(height: 12),
-        PillSelector<TransactionKind>(
-          value: kind,
-          onChanged: (value) => setState(() => kind = value),
-          options: const [
-            SelectorOption(TransactionKind.expense, 'Расход'),
-            SelectorOption(TransactionKind.income, 'Доход'),
-            SelectorOption(TransactionKind.transfer, 'Перевод'),
-          ],
-        ),
+        if (widget.receiptPhoto == null)
+          PillSelector<TransactionKind>(
+            value: kind,
+            onChanged: (value) => setState(() => kind = value),
+            options: const [
+              SelectorOption(TransactionKind.expense, 'Расход'),
+              SelectorOption(TransactionKind.income, 'Доход'),
+              SelectorOption(TransactionKind.transfer, 'Перевод'),
+            ],
+          ),
+        if (_canScanReceipt) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: _scanningReceipt ? null : _scanReceipt,
+              icon: _scanningReceipt
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.document_scanner_outlined, size: 19),
+              label: Text(
+                _scanningReceipt ? 'Распознаём чек…' : 'Сканировать чек',
+              ),
+            ),
+          ),
+          if (_receiptMessage case final message?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
         const SizedBox(height: 18),
         TextField(
           controller: amount,
@@ -152,7 +332,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
             decimal: true,
           ),
           inputFormatters: [_moneyInputFormatter],
-          autofocus: true,
+          autofocus: widget.receiptPhoto == null,
           style: const TextStyle(
             fontSize: 34,
             fontWeight: FontWeight.w800,
@@ -167,6 +347,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
             hintText: '0,00',
           ),
         ),
+        if (widget.receiptPhoto != null) ...[
+          const SizedBox(height: 16),
+          expenseAccountChoice,
+        ],
         if (kind == TransactionKind.expense) ...[
           const SizedBox(height: 16),
           const Align(
@@ -217,19 +401,15 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
               label: 'Куда',
               accounts: widget.accounts,
               selected: account,
-              onChanged: (item) => setState(() => account = item)),
+              onChanged: _selectAccount),
         ] else if (kind == TransactionKind.income) ...[
           AccountChoiceGroup(
               label: 'Куда поступили',
               accounts: widget.accounts,
               selected: account,
-              onChanged: (item) => setState(() => account = item)),
-        ] else
-          AccountChoiceGroup(
-              label: 'Списать со счёта',
-              accounts: widget.accounts,
-              selected: account,
-              onChanged: (item) => setState(() => account = item)),
+              onChanged: _selectAccount),
+        ] else if (widget.receiptPhoto == null)
+          expenseAccountChoice,
       ],
     );
     final actions = Column(
@@ -237,7 +417,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SheetValidationMessage(_error),
-        _SheetPrimaryButton(label: 'Сохранить операцию', onPressed: _save),
+        _SheetPrimaryButton(
+          label: 'Сохранить операцию',
+          onPressed: _scanningReceipt ? null : _save,
+        ),
         if (widget.transaction != null) ...[
           const SizedBox(height: 8),
           TextButton.icon(
@@ -283,6 +466,14 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
     });
   }
 
+  void _selectAccount(BudgetAccount item) {
+    setState(() {
+      account = item;
+      _pickedAccount = true;
+      _error = null;
+    });
+  }
+
   Future<void> _chooseDate() async {
     final firstYear = math.min(2020, date.year);
     final lastYear = math.max(2100, date.year);
@@ -305,7 +496,7 @@ class AccountChoiceGroup extends StatelessWidget {
       required this.onChanged});
   final String label;
   final List<BudgetAccount> accounts;
-  final BudgetAccount selected;
+  final BudgetAccount? selected;
   final ValueChanged<BudgetAccount> onChanged;
   @override
   Widget build(BuildContext context) =>

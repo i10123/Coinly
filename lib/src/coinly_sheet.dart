@@ -257,6 +257,40 @@ class _SheetOption extends StatelessWidget {
       );
 }
 
+// Saved accounts and transactions use Material Icons code points.
+Icon _interfaceIcon(IconData icon, Color color,
+    {required double size, double fill = 0}) {
+  final symbol = switch (icon) {
+    Icons.account_balance_rounded => Symbols.account_balance_rounded,
+    Icons.account_balance_wallet_outlined ||
+    Icons.account_balance_wallet_rounded =>
+      Symbols.account_balance_wallet_rounded,
+    Icons.celebration_rounded => Symbols.celebration_rounded,
+    Icons.credit_card_rounded => Symbols.credit_card_rounded,
+    Icons.directions_car_rounded => Symbols.directions_car_rounded,
+    Icons.favorite_rounded => Symbols.favorite_rounded,
+    Icons.home_rounded => Symbols.home_rounded,
+    Icons.local_cafe_rounded => Symbols.local_cafe_rounded,
+    Icons.local_taxi_rounded => Symbols.local_taxi_rounded,
+    Icons.music_note_rounded => Symbols.music_note_rounded,
+    Icons.north_east_rounded => Symbols.north_east_rounded,
+    Icons.payments_rounded => Symbols.payments_rounded,
+    Icons.receipt_long_outlined ||
+    Icons.receipt_long_rounded =>
+      Symbols.receipt_long_rounded,
+    Icons.savings_outlined || Icons.savings_rounded => Symbols.savings_rounded,
+    Icons.sell_outlined || Icons.sell_rounded => Symbols.sell_rounded,
+    Icons.shopping_bag_rounded => Symbols.shopping_bag_rounded,
+    Icons.shopping_basket_rounded => Symbols.shopping_basket_rounded,
+    Icons.south_west_rounded => Symbols.south_west_rounded,
+    Icons.sports_esports_rounded => Symbols.sports_esports_rounded,
+    Icons.swap_horiz_rounded => Symbols.swap_horiz_rounded,
+    Icons.work_rounded => Symbols.work_rounded,
+    _ => icon,
+  };
+  return Icon(symbol, size: size, color: color, fill: fill);
+}
+
 class _OptionIcon extends StatelessWidget {
   const _OptionIcon({required this.icon, required this.color, this.size = 38});
 
@@ -271,10 +305,10 @@ class _OptionIcon extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: .13),
-        borderRadius: BorderRadius.circular(size * .36),
+        color: accent.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(size * .32),
       ),
-      child: Icon(icon, size: size * .5, color: accent),
+      child: _interfaceIcon(icon, accent, size: size * .57),
     );
   }
 }
@@ -345,7 +379,7 @@ class _SheetPrimaryButton extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final Color color;
 
   @override

@@ -30,6 +30,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(start);
     await tester.pumpAndSettle();
+    final tabTops = [
+      for (final label in [
+        'Главная',
+        'Операции',
+        'Счета',
+        'Категории',
+        'Аналитика'
+      ])
+        tester
+            .getTopLeft(find.byWidgetPredicate((widget) =>
+                widget is Semantics &&
+                widget.properties.button == true &&
+                widget.properties.label == label))
+            .dy,
+    ];
+    expect(tabTops.toSet(), hasLength(1));
     for (var step = 1; step <= 6; step++) {
       expect(find.text('$step / 6'), findsOneWidget);
       final action = step == 4

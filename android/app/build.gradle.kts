@@ -33,6 +33,12 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    if (providers.gradleProperty("coinly.compactApk").isPresent) {
+        packaging {
+            jniLibs.useLegacyPackaging = true
+        }
+    }
+
     compileOptions {
         // Required by flutter_local_notifications for scheduled reminders.
         isCoreLibraryDesugaringEnabled = true
@@ -76,8 +82,16 @@ android {
     }
 }
 
+repositories {
+    maven("https://jitpack.io") {
+        content { includeGroup("cz.adaptech.tesseract4android") }
+    }
+}
+
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.8.0")
+    implementation("com.google.zxing:core:3.5.4")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 

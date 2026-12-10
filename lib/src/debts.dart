@@ -230,6 +230,23 @@ class _DebtsPageState extends State<_DebtsPage> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           children: [
             _overview(total),
+            if (direction == DebtDirection.payable) ...[
+              const SizedBox(height: 12),
+              _Card(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const _OptionIcon(
+                    icon: Icons.calculate_outlined,
+                    color: _iris,
+                  ),
+                  title: const Text('Симулятор погашения кредита'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    AppPageRoute<void>(builder: (_) => const _LoanSimulator()),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             if (groups.isEmpty)
               Padding(

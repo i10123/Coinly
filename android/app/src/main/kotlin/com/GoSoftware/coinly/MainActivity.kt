@@ -10,6 +10,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ReceiptOcr.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // A small bridge for the home-screen widgets (see CoinlyWidgets.kt and
         // lib/src/home_widgets.dart) instead of a heavy third-party plugin.
         widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CoinlyWidgets.CHANNEL).apply {
