@@ -101,7 +101,7 @@ class _SheetHeading extends StatelessWidget {
               style: IconButton.styleFrom(
                 foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-              icon: const Icon(Icons.close_rounded),
+              icon: const _CoinlyIcon(Icons.close_rounded),
               tooltip: _tr('Закрыть'),
             ),
         ],
@@ -248,7 +248,7 @@ class _SheetOption extends StatelessWidget {
           leading: leading ?? _OptionIcon(icon: icon, color: color),
           title: label,
           subtitle: detail,
-          trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
+          trailing: trailing ?? const _CoinlyIcon(Icons.chevron_right_rounded),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
           shape:
@@ -258,38 +258,115 @@ class _SheetOption extends StatelessWidget {
 }
 
 // Saved accounts and transactions use Material Icons code points.
-Icon _interfaceIcon(IconData icon, Color color,
-    {required double size, double fill = 0}) {
-  final symbol = switch (icon) {
-    Icons.account_balance_rounded => Symbols.account_balance_rounded,
-    Icons.account_balance_wallet_outlined ||
-    Icons.account_balance_wallet_rounded =>
-      Symbols.account_balance_wallet_rounded,
-    Icons.celebration_rounded => Symbols.celebration_rounded,
-    Icons.credit_card_rounded => Symbols.credit_card_rounded,
-    Icons.directions_car_rounded => Symbols.directions_car_rounded,
-    Icons.favorite_rounded => Symbols.favorite_rounded,
-    Icons.home_rounded => Symbols.home_rounded,
-    Icons.local_cafe_rounded => Symbols.local_cafe_rounded,
-    Icons.local_taxi_rounded => Symbols.local_taxi_rounded,
-    Icons.music_note_rounded => Symbols.music_note_rounded,
-    Icons.north_east_rounded => Symbols.north_east_rounded,
-    Icons.payments_rounded => Symbols.payments_rounded,
-    Icons.receipt_long_outlined ||
-    Icons.receipt_long_rounded =>
-      Symbols.receipt_long_rounded,
-    Icons.savings_outlined || Icons.savings_rounded => Symbols.savings_rounded,
-    Icons.sell_outlined || Icons.sell_rounded => Symbols.sell_rounded,
-    Icons.shopping_bag_rounded => Symbols.shopping_bag_rounded,
-    Icons.shopping_basket_rounded => Symbols.shopping_basket_rounded,
-    Icons.south_west_rounded => Symbols.south_west_rounded,
-    Icons.sports_esports_rounded => Symbols.sports_esports_rounded,
-    Icons.swap_horiz_rounded => Symbols.swap_horiz_rounded,
-    Icons.work_rounded => Symbols.work_rounded,
-    _ => icon,
-  };
-  return Icon(symbol, size: size, color: color, fill: fill);
+// Material code points are persisted in existing budgets and backups.
+// Translate only at render time so those identifiers stay stable.
+class _CoinlyIcon extends StatelessWidget {
+  const _CoinlyIcon(this.icon, {this.size, this.color, this.selected = false});
+  final IconData icon;
+  final double? size;
+  final Color? color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = switch (icon) {
+      Icons.account_balance_rounded => selected ? LucideIcons500.landmark : LucideIcons.landmark,
+      Icons.account_balance_wallet_outlined => selected ? LucideIcons500.wallet : LucideIcons.wallet,
+      Icons.account_balance_wallet_rounded => selected ? LucideIcons500.wallet : LucideIcons.wallet,
+      Icons.add_circle_outline_rounded => selected ? LucideIcons500.circlePlus : LucideIcons.circlePlus,
+      Icons.add_rounded => selected ? LucideIcons500.plus : LucideIcons.plus,
+      Icons.arrow_downward_rounded => selected ? LucideIcons500.arrowDown : LucideIcons.arrowDown,
+      Icons.arrow_forward_rounded => selected ? LucideIcons500.arrowRight : LucideIcons.arrowRight,
+      Icons.arrow_outward_rounded => selected ? LucideIcons500.arrowUpRight : LucideIcons.arrowUpRight,
+      Icons.arrow_upward_rounded => selected ? LucideIcons500.arrowUp : LucideIcons.arrowUp,
+      Icons.bolt_rounded => selected ? LucideIcons500.zap : LucideIcons.zap,
+      Icons.calculate_outlined => selected ? LucideIcons500.calculator : LucideIcons.calculator,
+      Icons.calendar_month_outlined => selected ? LucideIcons500.calendarDays : LucideIcons.calendarDays,
+      Icons.calendar_today_outlined => selected ? LucideIcons500.calendar : LucideIcons.calendar,
+      Icons.celebration_rounded => selected ? LucideIcons500.partyPopper : LucideIcons.partyPopper,
+      Icons.check_circle_outline_rounded => selected ? LucideIcons500.circleCheck : LucideIcons.circleCheck,
+      Icons.check_circle_rounded => selected ? LucideIcons500.circleCheck : LucideIcons.circleCheck,
+      Icons.check_rounded => selected ? LucideIcons500.check : LucideIcons.check,
+      Icons.chevron_left_rounded => selected ? LucideIcons500.chevronLeft : LucideIcons.chevronLeft,
+      Icons.chevron_right_rounded => selected ? LucideIcons500.chevronRight : LucideIcons.chevronRight,
+      Icons.circle => selected ? LucideIcons500.circle : LucideIcons.circle,
+      Icons.close_rounded => selected ? LucideIcons500.x : LucideIcons.x,
+      Icons.content_copy_rounded => selected ? LucideIcons500.copy : LucideIcons.copy,
+      Icons.copy_outlined => selected ? LucideIcons500.copy : LucideIcons.copy,
+      Icons.credit_card_rounded => selected ? LucideIcons500.creditCard : LucideIcons.creditCard,
+      Icons.currency_exchange_rounded => selected ? LucideIcons500.arrowRightLeft : LucideIcons.arrowRightLeft,
+      Icons.dark_mode_outlined => selected ? LucideIcons500.moon : LucideIcons.moon,
+      Icons.delete_forever_outlined => selected ? LucideIcons500.trash2 : LucideIcons.trash2,
+      Icons.delete_outline_rounded => selected ? LucideIcons500.trash2 : LucideIcons.trash2,
+      Icons.directions_car_rounded => selected ? LucideIcons500.car : LucideIcons.car,
+      Icons.document_scanner_outlined => selected ? LucideIcons500.scanText : LucideIcons.scanText,
+      Icons.edit_outlined => selected ? LucideIcons500.pencil : LucideIcons.pencil,
+      Icons.expand_more_rounded => selected ? LucideIcons500.chevronDown : LucideIcons.chevronDown,
+      Icons.explore_rounded => selected ? LucideIcons500.compass : LucideIcons.compass,
+      Icons.favorite_rounded => selected ? LucideIcons500.heart : LucideIcons.heart,
+      Icons.file_download_outlined => selected ? LucideIcons500.download : LucideIcons.download,
+      Icons.file_upload_outlined => selected ? LucideIcons500.upload : LucideIcons.upload,
+      Icons.fingerprint_rounded => selected ? LucideIcons500.fingerprintPattern : LucideIcons.fingerprintPattern,
+      Icons.home_rounded => selected ? LucideIcons500.house : LucideIcons.house,
+      Icons.hourglass_empty_rounded => selected ? LucideIcons500.hourglass : LucideIcons.hourglass,
+      Icons.hourglass_top_rounded => selected ? LucideIcons500.hourglass : LucideIcons.hourglass,
+      Icons.info_outline_rounded => selected ? LucideIcons500.info : LucideIcons.info,
+      Icons.keyboard_arrow_down_rounded => selected ? LucideIcons500.chevronDown : LucideIcons.chevronDown,
+      Icons.keyboard_return_rounded => selected ? LucideIcons500.cornerDownLeft : LucideIcons.cornerDownLeft,
+      Icons.language_rounded => selected ? LucideIcons500.globe : LucideIcons.globe,
+      Icons.light_mode_outlined => selected ? LucideIcons500.sun : LucideIcons.sun,
+      Icons.local_cafe_rounded => selected ? LucideIcons500.coffee : LucideIcons.coffee,
+      Icons.local_taxi_rounded => selected ? LucideIcons500.carTaxiFront : LucideIcons.carTaxiFront,
+      Icons.lock_open_rounded => selected ? LucideIcons500.lockOpen : LucideIcons.lockOpen,
+      Icons.lock_outline_rounded => selected ? LucideIcons500.lockKeyhole : LucideIcons.lockKeyhole,
+      Icons.lock_rounded => selected ? LucideIcons500.lockKeyhole : LucideIcons.lockKeyhole,
+      Icons.more_horiz_rounded => selected ? LucideIcons500.ellipsis : LucideIcons.ellipsis,
+      Icons.music_note_rounded => selected ? LucideIcons500.music : LucideIcons.music,
+      Icons.north_east_rounded => selected ? LucideIcons500.arrowUpRight : LucideIcons.arrowUpRight,
+      Icons.notifications_none_rounded => selected ? LucideIcons500.bell : LucideIcons.bell,
+      Icons.password_rounded => selected ? LucideIcons500.keyRound : LucideIcons.keyRound,
+      Icons.payments_rounded => selected ? LucideIcons500.banknote : LucideIcons.banknote,
+      Icons.person_outline_rounded => selected ? LucideIcons500.userRound : LucideIcons.userRound,
+      Icons.photo_camera_outlined => selected ? LucideIcons500.camera : LucideIcons.camera,
+      Icons.photo_library_outlined => selected ? LucideIcons500.images : LucideIcons.images,
+      Icons.qr_code_scanner_rounded => selected ? LucideIcons500.scanQrCode : LucideIcons.scanQrCode,
+      Icons.receipt_long_outlined => selected ? LucideIcons500.receiptText : LucideIcons.receiptText,
+      Icons.receipt_long_rounded => selected ? LucideIcons500.receiptText : LucideIcons.receiptText,
+      Icons.remove_rounded => selected ? LucideIcons500.minus : LucideIcons.minus,
+      Icons.restore_rounded => selected ? LucideIcons500.history : LucideIcons.history,
+      Icons.savings_outlined => selected ? LucideIcons500.piggyBank : LucideIcons.piggyBank,
+      Icons.savings_rounded => selected ? LucideIcons500.piggyBank : LucideIcons.piggyBank,
+      Icons.schedule_rounded => selected ? LucideIcons500.clock : LucideIcons.clock,
+      Icons.search => selected ? LucideIcons500.search : LucideIcons.search,
+      Icons.search_off_rounded => selected ? LucideIcons500.searchX : LucideIcons.searchX,
+      Icons.search_rounded => selected ? LucideIcons500.search : LucideIcons.search,
+      Icons.sell_outlined => selected ? LucideIcons500.tag : LucideIcons.tag,
+      Icons.sell_rounded => selected ? LucideIcons500.tag : LucideIcons.tag,
+      Icons.settings_outlined => selected ? LucideIcons500.settings2 : LucideIcons.settings2,
+      Icons.share_rounded => selected ? LucideIcons500.share2 : LucideIcons.share2,
+      Icons.shopping_bag_rounded => selected ? LucideIcons500.shoppingBag : LucideIcons.shoppingBag,
+      Icons.shopping_basket_rounded => selected ? LucideIcons500.shoppingBasket : LucideIcons.shoppingBasket,
+      Icons.south_west_rounded => selected ? LucideIcons500.arrowDownLeft : LucideIcons.arrowDownLeft,
+      Icons.sports_esports_rounded => selected ? LucideIcons500.gamepad2 : LucideIcons.gamepad2,
+      Icons.swap_horiz_rounded => selected ? LucideIcons500.arrowLeftRight : LucideIcons.arrowLeftRight,
+      Icons.timer_outlined => selected ? LucideIcons500.timer : LucideIcons.timer,
+      Icons.trending_down_rounded => selected ? LucideIcons500.trendingDown : LucideIcons.trendingDown,
+      Icons.trending_up_rounded => selected ? LucideIcons500.trendingUp : LucideIcons.trendingUp,
+      Icons.tune_rounded => selected ? LucideIcons500.slidersHorizontal : LucideIcons.slidersHorizontal,
+      Icons.undo_rounded => selected ? LucideIcons500.undo2 : LucideIcons.undo2,
+      Icons.visibility_off_outlined => selected ? LucideIcons500.eyeOff : LucideIcons.eyeOff,
+      Icons.visibility_outlined => selected ? LucideIcons500.eye : LucideIcons.eye,
+      Icons.widgets_outlined => selected ? LucideIcons500.layoutGrid : LucideIcons.layoutGrid,
+      Icons.work_rounded => selected ? LucideIcons500.briefcaseBusiness : LucideIcons.briefcaseBusiness,
+      _ => icon,
+    };
+    return Icon(glyph, size: size, color: color);
+  }
 }
+
+Widget _interfaceIcon(IconData icon, Color color,
+    {required double size, bool selected = false}) =>
+    _CoinlyIcon(icon, size: size, color: color, selected: selected);
 
 class _OptionIcon extends StatelessWidget {
   const _OptionIcon({required this.icon, required this.color, this.size = 38});
@@ -340,7 +417,7 @@ Future<BudgetAccount?> _pickCoinlyAccount(
                     icon: account.icon,
                     color: account.color,
                     trailing: account == selected
-                        ? Icon(Icons.check_circle_rounded,
+                        ? _CoinlyIcon(Icons.check_circle_rounded,
                             color: Theme.of(context).colorScheme.primary)
                         : const SizedBox.shrink(),
                     onTap: () => Navigator.pop(context, account),

@@ -136,14 +136,15 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
       if (fiscal == null &&
           Theme.of(context).platform == TargetPlatform.android &&
           printedAmount == null) {
-        try {
-          printedAmount = parseReceiptAmount(await channel.invokeMethod<String>(
-                'recognizeReceiptLayout',
-                photo.path,
-              ) ??
-              '');
-        } on PlatformException {
-          // Keep the readable fields from the first pass.
+        for (final method in ['recognizeBlock', 'recognizeReceiptLayout']) {
+          try {
+            final block = await channel.invokeMethod<String>(method, photo.path);
+            if (!mounted || kind != TransactionKind.expense) return;
+            printedAmount = parseReceiptAmount(block ?? '');
+            if (printedAmount != null) break;
+          } on PlatformException {
+            // A failed pass should not prevent the remaining fallback.
+          }
         }
       }
       if (!mounted || kind != TransactionKind.expense) return;
@@ -310,7 +311,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.document_scanner_outlined, size: 19),
+                  : const _CoinlyIcon(Icons.document_scanner_outlined, size: 19),
               label: Text(
                 _scanningReceipt ? 'Распознаём чек…' : 'Сканировать чек',
               ),
@@ -380,12 +381,12 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
             textAlignVertical: TextAlignVertical.center,
             decoration: InputDecoration(
                 labelText: _tr('Комментарий (необязательно)'),
-                prefixIcon: Icon(Icons.edit_outlined))),
+                prefixIcon: _CoinlyIcon(Icons.edit_outlined))),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: _chooseDate,
-            icon: const Icon(Icons.calendar_today_outlined, size: 17),
+            icon: const _CoinlyIcon(Icons.calendar_today_outlined, size: 17),
             label: Text(_operationDateLabel(date)),
           ),
         ),
@@ -429,7 +430,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet> {
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
-            icon: const Icon(Icons.delete_outline_rounded, size: 19),
+            icon: const _CoinlyIcon(Icons.delete_outline_rounded, size: 19),
             label: const Text('Удалить операцию'),
           ),
         ],
@@ -624,7 +625,7 @@ class _EditAccountSheetState extends State<EditAccountSheet> {
           TextButton.icon(
             onPressed: () =>
                 Navigator.pop(context, const AccountEditResult.delete()),
-            icon: const Icon(Icons.delete_outline_rounded, size: 19),
+            icon: const _CoinlyIcon(Icons.delete_outline_rounded, size: 19),
             label: const Text('Удалить счёт'),
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,

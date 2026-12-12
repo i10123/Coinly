@@ -135,7 +135,7 @@ class _DebtDashboardCards extends StatelessWidget {
               Row(children: [
                 _OptionIcon(icon: direction.icon, color: direction.color),
                 const Spacer(),
-                Icon(Icons.chevron_right_rounded,
+                _CoinlyIcon(Icons.chevron_right_rounded,
                     size: 19, color: colors.onSurfaceVariant),
               ]),
               const SizedBox(height: 10),
@@ -218,7 +218,7 @@ class _DebtsPageState extends State<_DebtsPage> {
               onPressed: () => setState(() => _ascending = !_ascending),
               tooltip: _tr(
                   _ascending ? 'По убыванию суммы' : 'По возрастанию суммы'),
-              icon: Icon(_ascending
+              icon: _CoinlyIcon(_ascending
                   ? Icons.arrow_upward_rounded
                   : Icons.arrow_downward_rounded),
             ),
@@ -240,7 +240,7 @@ class _DebtsPageState extends State<_DebtsPage> {
                     color: _iris,
                   ),
                   title: const Text('Симулятор погашения кредита'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: const _CoinlyIcon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.of(context).push(
                     AppPageRoute<void>(builder: (_) => const _LoanSimulator()),
                   ),
@@ -308,7 +308,7 @@ class _DebtsPageState extends State<_DebtsPage> {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _add,
-            icon: const Icon(Icons.add_rounded, size: 20),
+            icon: const _CoinlyIcon(Icons.add_rounded, size: 20),
             label: const Text('Добавить долг'),
             style: FilledButton.styleFrom(
               backgroundColor: accent,
@@ -368,7 +368,7 @@ class _DebtsPageState extends State<_DebtsPage> {
                         FilledButton.tonalIcon(
                           onPressed: () =>
                               _add(person: group.person, returning: true),
-                          icon: const Icon(Icons.keyboard_return_rounded,
+                          icon: const _CoinlyIcon(Icons.keyboard_return_rounded,
                               size: 16),
                           label: const Text('Записать возврат'),
                           style: FilledButton.styleFrom(
@@ -384,7 +384,7 @@ class _DebtsPageState extends State<_DebtsPage> {
                         ),
                       TextButton.icon(
                         onPressed: () => _add(person: group.person),
-                        icon: const Icon(Icons.add_rounded, size: 17),
+                        icon: const _CoinlyIcon(Icons.add_rounded, size: 17),
                         label: const Text('Добавить долг'),
                         style: TextButton.styleFrom(
                           foregroundColor: colors.onSurface,
@@ -468,7 +468,7 @@ class _DebtsPageState extends State<_DebtsPage> {
           ),
           IconButton(
             tooltip: _tr('Удалить запись о долге?'),
-            icon: Icon(Icons.delete_outline_rounded,
+            icon: _CoinlyIcon(Icons.delete_outline_rounded,
                 size: 18, color: colors.onSurfaceVariant),
             onPressed: () async {
               await widget.onRemove(context, entry);

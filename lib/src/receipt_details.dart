@@ -32,7 +32,7 @@ double? parseFiscalReceiptCode(String payload) {
 
 final _receiptTotals = [
   RegExp(
-    r'^\s*[*#=]?\s*(?:к\s+оплате|да\s+аплаты|amount\s+due|total\s+due|grand\s+total|итого\s+к\s+оплате|всего\s+к\s+оплате|усяго\s+да\s+аплаты)(?=$|[\s:=$€₽\d])',
+    r'^\s*[*#=]?\s*(?:сума\s+да\s+аплаты|сумма\s+к\s+оплате|к\s+оплате|да\s+аплаты|amount\s+due|total\s+due|grand\s+total|итого\s+к\s+оплате|всего\s+к\s+оплате|усяго\s+да\s+аплаты)(?=$|[\s:=$€₽\d])',
     caseSensitive: false,
   ),
   RegExp(
@@ -64,14 +64,45 @@ final _cashPaid = RegExp(
     caseSensitive: false);
 final _change =
     RegExp(r'^(?:сдача|рэшта|change)(?=$|[\s:])', caseSensitive: false);
-final _otherPayment = RegExp(r'^(?:безналичными|картой|карта|card)(?=$|[\s:])',
+final _otherPayment = RegExp(
+    r'^(?:безналичными|безналичная оплата|оплата картой|банковская карта|картой|карта|карткай|card)(?=$|[\s:])',
     caseSensitive: false);
 final _emptyValue = RegExp(r'^[:=\s]*$');
+
+// Correct lookalikes only in known labels and decimal tokens. Never
+// reconstruct a missing decimal separator or use an arbitrary item price.
+final _printedTotal = RegExp(
+  r'^[*#=\s]*[иiі1]\s*[тt]\s*[оo0]\s*г\s*[оo0](?=$|[\s:=\d])',
+  caseSensitive: false,
+);
+final _printedDue = RegExp(
+  r'(^|[\s:=])[кk]\s*[оo0][пn][лl][аa][тt][еe](?=$|[\s:=\d])',
+  caseSensitive: false,
+);
+final _printedDecimal = RegExp(
+  r'(?<![\wа-яё.,:/-])[\dоoзilі]+[ \t]*[.,][ \t]*[\dоoзilі][ \t]*[\dоoзilі](?![\d.,:/-])',
+  caseSensitive: false,
+);
+
+String _cleanReceiptLine(String line) => line
+        .trim()
+        .replaceFirst(_printedTotal, 'ИТОГО')
+        .replaceFirstMapped(_printedDue, (m) => '${m[1]}К ОПЛАТЕ')
+        .replaceAllMapped(_printedDecimal, (m) {
+      final token = m[0]!;
+      if (!token.contains(RegExp(r'\d'))) return token;
+      return token
+          .toLowerCase()
+          .replaceAll(RegExp(r'\s'), '')
+          .replaceAll(RegExp('[оo]'), '0')
+          .replaceAll(RegExp('[ilі]'), '1')
+          .replaceAll('з', '3');
+    });
 
 double? parseReceiptAmount(String text) {
   final lines = text
       .split(RegExp(r'[\r\n]+'))
-      .map((line) => line.trim())
+      .map(_cleanReceiptLine)
       .where((line) => line.isNotEmpty)
       .takeWhile((line) => !_receiptFooter.hasMatch(line))
       .toList();
@@ -90,6 +121,24 @@ double? parseReceiptAmount(String text) {
     if (amount != null) break;
   }
 
+  // Thermal slips often repeat the terminal amount on the till receipt.
+  // With a damaged label, require a second independent occurrence.
+  amount ??= _terminalAmount(lines);
+
+  // A single card tender can stand in for a damaged total. Split
+  // payments and masked card numbers must not become the expense.
+  if (amount == null && !lines.any(_cashPaid.hasMatch)) {
+    final cards = lines.where(_otherPayment.hasMatch).toList();
+    if (cards.length == 1) {
+      final line = cards.single;
+      final end = _otherPayment.firstMatch(line)!.end;
+      final tail = line.substring(end);
+      if (_receiptMoney.hasMatch(tail)) {
+        amount = _receiptAmount(tail, standalone: true);
+      }
+    }
+  }
+
   // An intact cash breakdown can recover an unreadable total. If two decimal
   // values disagree, leave the amount for the user to verify.
   final cash = _cashReceiptAmount(lines);
@@ -101,7 +150,41 @@ double? parseReceiptAmount(String text) {
     }
   }
 
-  return amount;
+  return amount != null && amount > 0 ? amount : null;
+}
+
+final _operationLabel = RegExp(
+  r'^с[уy][а-яё]{2,4}\s+операции\s*[:=]?\s*',
+  caseSensitive: false,
+);
+final _terminalValue = RegExp(
+  r'^(\d+[.,]\d{2})\s*(?:BYN|ВУ[МНN]|руб)?\.?$',
+  caseSensitive: false,
+);
+
+double? _terminalAmount(List<String> lines) {
+  if (lines.any(
+      RegExp(r'отказ|отклонен|возврат|отмена|declined', caseSensitive: false)
+          .hasMatch)) {
+    return null;
+  }
+  for (var i = 0; i < lines.length; i++) {
+    final label = _operationLabel.firstMatch(lines[i]);
+    if (label == null) continue;
+    var tail = lines[i].substring(label.end);
+    if (tail.isEmpty && i + 1 < lines.length) tail = lines[++i];
+    final token = _terminalValue.firstMatch(tail)?[1];
+    if (token == null) continue;
+    final value = token.replaceAll(',', '.');
+    final intact = label[0]!.toLowerCase().startsWith('сумма');
+    if (intact ||
+        lines.skip(i + 1).any((line) => _receiptMoney
+            .allMatches(line)
+            .any((m) => m[0]!.replaceAll(',', '.') == value))) {
+      return double.tryParse(value);
+    }
+  }
+  return null;
 }
 
 double? _amountAfterLabel(List<String> lines, int index, int end) {

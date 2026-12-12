@@ -103,7 +103,7 @@ class CategorySpendingTile extends StatelessWidget {
                 ),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+            _CoinlyIcon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
           ]),
         ),
       ),

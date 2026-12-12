@@ -60,14 +60,14 @@ class _QuickExpenseStrip extends StatelessWidget {
               IconButton(
                 tooltip: _tr('Добавить шаблон'),
                 onPressed: onAdd,
-                icon: const Icon(Icons.add_circle_outline_rounded),
+                icon: const _CoinlyIcon(Icons.add_circle_outline_rounded),
               ),
           ],
         ),
         if (templates.isEmpty)
           OutlinedButton.icon(
             onPressed: onAdd,
-            icon: const Icon(Icons.add_rounded),
+            icon: const _CoinlyIcon(Icons.add_rounded),
             label: const Text('Добавить шаблон'),
           )
         else
@@ -96,7 +96,7 @@ class _QuickExpenseStrip extends StatelessWidget {
                     ),
                     icon: category?.icon ?? Icons.bolt_rounded,
                     color: category?.color ?? _iris,
-                    trailing: const Icon(Icons.chevron_right_rounded, size: 16),
+                    trailing: const _CoinlyIcon(Icons.chevron_right_rounded, size: 16),
                     onTap: () => onTap(template),
                   ),
                 );
@@ -207,7 +207,7 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
                       icon: category.icon,
                       color: category.color,
                       trailing: category == _category
-                          ? Icon(Icons.check_circle_rounded,
+                          ? _CoinlyIcon(Icons.check_circle_rounded,
                               color: Theme.of(context).colorScheme.primary)
                           : const SizedBox.shrink(),
                       onTap: () => Navigator.pop(context, category),
@@ -263,7 +263,7 @@ class _QuickExpenseFormState extends State<_QuickExpenseForm> {
               IconButton(
                 tooltip:
                     _tr(confirming ? 'Редактировать шаблон' : 'Удалить шаблон'),
-                icon: Icon(
+                icon: _CoinlyIcon(
                   confirming
                       ? Icons.edit_outlined
                       : Icons.delete_outline_rounded,

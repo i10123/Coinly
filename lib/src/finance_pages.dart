@@ -56,7 +56,7 @@ class AccountsPage extends StatelessWidget {
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: onAdd,
-                  icon: const Icon(Icons.add_rounded),
+                  icon: const _CoinlyIcon(Icons.add_rounded),
                   label: const Text('Добавить счёт'),
                 ),
               ],
@@ -102,7 +102,7 @@ class AccountsPage extends StatelessWidget {
             ),
           OutlinedButton.icon(
             onPressed: onAddCard,
-            icon: const Icon(Icons.add_rounded),
+            icon: const _CoinlyIcon(Icons.add_rounded),
             label: const Text('Добавить реквизиты карты'),
           ),
         ],
@@ -199,7 +199,7 @@ class AccountCard extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded,
+            _CoinlyIcon(Icons.chevron_right_rounded,
                 size: 24, color: colors.onSurfaceVariant),
           ]),
         ),
@@ -230,15 +230,15 @@ class CardDetailsTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.credit_card_rounded, color: _iris),
+            const _CoinlyIcon(Icons.credit_card_rounded, color: _iris),
             const Spacer(),
             IconButton(
               tooltip: _tr('Копировать номер карты'),
               onPressed: onCopyNumber,
-              icon: const Icon(Icons.copy_outlined, size: 20, color: _ink),
+              icon: const _CoinlyIcon(Icons.copy_outlined, size: 20, color: _ink),
             ),
             PopupMenuButton<VoidCallback>(
-              icon: const Icon(Icons.more_horiz_rounded, size: 22, color: _ink),
+              icon: const _CoinlyIcon(Icons.more_horiz_rounded, size: 22, color: _ink),
               tooltip: _tr('Действия с картой'),
               position: PopupMenuPosition.under,
               color: colors.surface,
@@ -549,7 +549,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: () => _edit(null),
-                  icon: const Icon(Icons.add_rounded),
+                  icon: const _CoinlyIcon(Icons.add_rounded),
                   label: const Text('Добавить категорию'),
                 ),
               ],
@@ -582,14 +582,14 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   IconButton(
                     tooltip: _tr('Редактировать'),
                     onPressed: () => _edit(category),
-                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    icon: const _CoinlyIcon(Icons.edit_outlined, size: 20),
                   ),
                   IconButton(
                     tooltip: _tr('Удалить'),
                     onPressed: widget.categories.length == 1
                         ? null
                         : () => _delete(category),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    icon: const _CoinlyIcon(Icons.delete_outline_rounded, size: 20),
                     color: colors.error,
                   ),
                   const SizedBox(width: 4),

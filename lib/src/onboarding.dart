@@ -147,12 +147,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               onPressed: _working ? null : () => _finish(true),
                               icon: _working
                                   ? MediaQuery.disableAnimationsOf(context)
-                                      ? const Icon(Icons.hourglass_top_rounded)
+                                      ? const _CoinlyIcon(Icons.hourglass_top_rounded)
                                       : const SizedBox.square(
                                           dimension: 18,
                                           child: CircularProgressIndicator(
                                               strokeWidth: 2))
-                                  : const Icon(Icons.explore_rounded),
+                                  : const _CoinlyIcon(Icons.explore_rounded),
                               label: const Text('Ознакомиться с интерфейсом',
                                   textAlign: TextAlign.center),
                             ),
@@ -216,7 +216,7 @@ class _OnboardingLanguageButton extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Icon(Icons.expand_more_rounded,
+              _CoinlyIcon(Icons.expand_more_rounded,
                   size: 18, color: colors.onSurfaceVariant),
             ],
           ),
@@ -256,7 +256,7 @@ Future<AppLanguage?> _showLanguagePicker({
                     icon: Icons.language_rounded,
                     color: colors.primary,
                     trailing: language == selected
-                        ? Icon(Icons.check_circle_rounded,
+                        ? _CoinlyIcon(Icons.check_circle_rounded,
                             color: colors.primary)
                         : const SizedBox.shrink(),
                     onTap: () => Navigator.pop(context, language),

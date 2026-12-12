@@ -112,7 +112,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                     icon: Icons.calendar_today_outlined,
                     color: Theme.of(context).colorScheme.primary,
                     trailing: choice == range
-                        ? const Icon(Icons.check_rounded)
+                        ? const _CoinlyIcon(Icons.check_rounded)
                         : const SizedBox.shrink(),
                     onTap: () => Navigator.pop(sheetContext, month),
                   ),
@@ -169,7 +169,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _selectPeriod(now, range),
-            icon: const Icon(Icons.calendar_today_outlined, size: 17),
+            icon: const _CoinlyIcon(Icons.calendar_today_outlined, size: 17),
             label: Text(analyticsPeriodTitle(_period, range)),
           ),
           const SizedBox(height: 12),

@@ -231,14 +231,14 @@ class _TopLine extends StatelessWidget {
             IconButton.filledTonal(
               onPressed: onScanReceipt,
               tooltip: _tr('Сканировать чек'),
-              icon: const Icon(Icons.qr_code_scanner_rounded),
+              icon: const _CoinlyIcon(Icons.qr_code_scanner_rounded),
             ),
             const SizedBox(width: 6),
           ],
           IconButton.filledTonal(
             onPressed: onSettings,
             tooltip: _tr('Настройки'),
-            icon: const Icon(Icons.settings_outlined),
+            icon: const _CoinlyIcon(Icons.settings_outlined),
           ),
         ],
       );
@@ -289,7 +289,7 @@ class _BalanceCardState extends State<BalanceCard>
               IconButton(
                 onPressed: () => setState(() => visible = !visible),
                 tooltip: _tr(visible ? 'Скрыть баланс' : 'Показать баланс'),
-                icon: Icon(
+                icon: _CoinlyIcon(
                   visible
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
@@ -371,7 +371,7 @@ class _BalanceCardState extends State<BalanceCard>
                   backgroundColor: _iris,
                   foregroundColor: _navy,
                 ),
-                icon: const Icon(Icons.arrow_outward_rounded, size: 19),
+                icon: const _CoinlyIcon(Icons.arrow_outward_rounded, size: 19),
               ),
             ],
           ),
@@ -470,7 +470,7 @@ class _BalanceGoalsCarouselState extends State<BalanceGoalsCarousel> {
                       duration: duration, curve: _motionCurve);
                 }
               },
-              icon: Icon(
+              icon: _CoinlyIcon(
                   _page == 0
                       ? Icons.savings_outlined
                       : Icons.account_balance_wallet_outlined,
@@ -618,7 +618,7 @@ class _SavingsGoalCard extends StatelessWidget {
               IconButton(
                 onPressed: onAddGoal,
                 tooltip: _tr('Добавить цель накопления'),
-                icon: const Icon(Icons.add_rounded, size: 19),
+                icon: const _CoinlyIcon(Icons.add_rounded, size: 19),
                 visualDensity: VisualDensity.compact,
               ),
               Text('${(progress * 100).round()}%',
@@ -658,12 +658,12 @@ class _SavingsGoalCard extends StatelessWidget {
                 IconButton.filledTonal(
                   tooltip: _tr('Пополнить цель'),
                   onPressed: onDeposit,
-                  icon: const Icon(Icons.savings_outlined, size: 19),
+                  icon: const _CoinlyIcon(Icons.savings_outlined, size: 19),
                 ),
               IconButton(
                 tooltip: _tr('Редактировать цель'),
                 onPressed: onTap,
-                icon: const Icon(Icons.edit_outlined, size: 19),
+                icon: const _CoinlyIcon(Icons.edit_outlined, size: 19),
               ),
             ]),
           ],
@@ -688,7 +688,7 @@ class _Pill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: color),
+            _CoinlyIcon(icon, size: 15, color: color),
             const SizedBox(width: 5),
             Flexible(
               child: Text(
@@ -730,7 +730,7 @@ class _CreateFirstAccountButton extends StatelessWidget {
         width: double.infinity,
         child: FilledButton.icon(
           onPressed: onPressed,
-          icon: const Icon(Icons.account_balance_wallet_outlined),
+          icon: const _CoinlyIcon(Icons.account_balance_wallet_outlined),
           label: const Text('Создать первый счёт'),
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(54),

@@ -149,7 +149,7 @@ void main() {
     await tester.tap(find.text('Светлая тема'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
-    expect(Theme.of(tester.element(title)).brightness, Brightness.dark);
+    expect(Theme.of(tester.element(title)).brightness, Brightness.light);
     await tester.pumpAndSettle();
     expect(Theme.of(tester.element(title)).brightness, Brightness.light);
 

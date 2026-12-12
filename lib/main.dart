@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:crypto/crypto.dart';
@@ -11,7 +12,10 @@ import 'package:file_picker/file_picker.dart' hide AndroidOptions;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter/rendering.dart'
-    show debugPaintBaselinesEnabled, debugPaintTextLayoutBoxes;
+    show
+        RenderRepaintBoundary,
+        debugPaintBaselinesEnabled,
+        debugPaintTextLayoutBoxes;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
@@ -29,7 +33,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -61,6 +66,7 @@ part 'src/transactions_page.dart';
 // cspell:ignore nifranchin
 
 Future<void> main() async {
+  LucideIcons.forceCompileTimeTreeShaking();
   WidgetsFlutterBinding.ensureInitialized();
   _disableTextDebugOverlays();
   final storage = AppStorage();
@@ -440,8 +446,6 @@ const _englishStrings = <String, String>{
       'Uses the method set up on this device',
   'Не настроена на этом устройстве': 'Not set up on this device',
   'Установите PIN-код, чтобы включить': 'Set a PIN to enable it',
-  'Если биометрия недоступна, для входа используется PIN.':
-      'If biometrics are unavailable, your PIN is used to sign in.',
   'Блокировать после выхода': 'Lock after leaving app',
   'Сразу': 'Immediately',
   'Через 30 секунд': 'After 30 seconds',
@@ -862,7 +866,7 @@ class _BottomSheetSelectField extends StatelessWidget {
             ListTile(
               title: Text(option),
               trailing: option == value
-                  ? Icon(Icons.check_rounded,
+                  ? _CoinlyIcon(Icons.check_rounded,
                       color: Theme.of(sheetContext).colorScheme.primary)
                   : null,
               onTap: () => Navigator.pop(sheetContext, option),
@@ -884,7 +888,7 @@ class _BottomSheetSelectField extends StatelessWidget {
             decoration: InputDecoration(labelText: _tr(label)),
             child: Row(children: [
               Expanded(child: Text(value)),
-              const Icon(Icons.keyboard_arrow_down_rounded),
+              const _CoinlyIcon(Icons.keyboard_arrow_down_rounded),
             ]),
           ),
         ),
@@ -922,12 +926,23 @@ class CoinlyApp extends StatefulWidget {
 class _CoinlyAppState extends State<CoinlyApp>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late bool _dark;
-  bool? _pendingTheme;
-  late bool _mistDark = _dark;
-  late final _themeMist = AnimationController(
+  final _themeBoundary = GlobalKey();
+  ui.Image? _previousFrame;
+  Offset _themeOrigin = Offset.zero;
+  late final _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 720),
-  )..addListener(_applyThemeAtCover);
+    duration: const Duration(milliseconds: 310),
+  )..addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        setState(_releaseFrame);
+      }
+    });
+
+  void _releaseFrame() {
+    _previousFrame?.dispose();
+    _previousFrame = null;
+  }
+
   bool _showLaunchSplash = true;
   late bool _hasPin;
   late bool _unlocked;
@@ -946,6 +961,8 @@ class _CoinlyAppState extends State<CoinlyApp>
   /// first, otherwise they would stay visible on top of the PIN screen.
   void _lock() {
     _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    _reveal.stop();
+    _releaseFrame();
     setState(() => _unlocked = false);
   }
 
@@ -974,7 +991,8 @@ class _CoinlyAppState extends State<CoinlyApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _themeMist.dispose();
+    _reveal.dispose();
+    _releaseFrame();
     super.dispose();
   }
 
@@ -1096,25 +1114,23 @@ class _CoinlyAppState extends State<CoinlyApp>
     await widget.storage.saveLanguage(language);
   }
 
-  void _toggleTheme() {
-    if (_themeMist.isAnimating) return;
-    final dark = !_dark;
-    final navigationContext = _navigatorKey.currentContext;
-    if (navigationContext != null &&
-        MediaQuery.disableAnimationsOf(navigationContext)) {
-      _commitTheme(dark);
-      return;
+  void _toggleTheme(Offset origin) {
+    final context = _themeBoundary.currentContext;
+    final boundary = context?.findRenderObject();
+    _reveal.stop();
+    _releaseFrame();
+    if (context != null &&
+        boundary is RenderRepaintBoundary &&
+        boundary.hasSize &&
+        !boundary.size.isEmpty &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _themeOrigin = boundary.globalToLocal(origin);
+      _previousFrame = boundary.toImageSync(
+        pixelRatio: math.min(2.0, MediaQuery.devicePixelRatioOf(context)),
+      );
+      _reveal.forward(from: 0);
     }
-    _mistDark = dark;
-    _pendingTheme = dark;
-    _themeMist.forward(from: 0);
-  }
-
-  void _applyThemeAtCover() {
-    final dark = _pendingTheme;
-    if (dark == null || _themeMist.value < _ThemeMistPainter.coverAt) return;
-    _pendingTheme = null;
-    _commitTheme(dark);
+    _commitTheme(!_dark);
   }
 
   void _commitTheme(bool dark) {
@@ -1197,21 +1213,17 @@ class _CoinlyAppState extends State<CoinlyApp>
       themeAnimationDuration: Duration.zero,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: _systemBars(_dark),
-        child: AnimatedBuilder(
-          animation: _themeMist,
-          child: child,
-          builder: (context, child) => Stack(
-            fit: StackFit.expand,
-            children: [
-              child!,
-              if (_themeMist.isAnimating)
-                IgnorePointer(
-                  child: CustomPaint(
-                    painter: _ThemeMistPainter(_themeMist.value, _mistDark),
-                  ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(key: _themeBoundary, child: child),
+            if (_previousFrame case final frame?)
+              IgnorePointer(
+                child: CustomPaint(
+                  painter: _ThemeRevealPainter(frame, _themeOrigin, _reveal),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
       home: _showLaunchSplash
@@ -1290,7 +1302,7 @@ class CoinlyHome extends StatefulWidget {
   final AppStorage storage;
   final AppData? initialData;
   final List<CardDetails>? initialCards;
-  final VoidCallback onThemeChanged;
+  final ValueChanged<Offset> onThemeChanged;
   final bool hasPin;
   final bool biometricsEnabled;
   final Future<void> Function(String pin) onSetPin;
@@ -1530,7 +1542,7 @@ class _CoinlyHomeState extends State<CoinlyHome> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: () => Navigator.pop(dialogContext, true),
-                    icon: const Icon(Icons.add_rounded),
+                    icon: const _CoinlyIcon(Icons.add_rounded),
                     label: const Text('Создать счёт'),
                   ),
                 ),
@@ -2971,7 +2983,7 @@ class SoftChoiceChip extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _interfaceIcon(icon, accent, size: 20, fill: selected ? 1 : 0),
+                _interfaceIcon(icon, accent, size: 20, selected: selected),
                 const SizedBox(height: 5),
                 Text(
                   label,
@@ -3129,7 +3141,7 @@ class _SectionTitle extends StatelessWidget {
             TextButton.icon(
               onPressed: onTap,
               iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+              icon: const _CoinlyIcon(Icons.arrow_forward_rounded, size: 16),
               label: Text(action),
             ),
         ],
@@ -3148,11 +3160,15 @@ class _NavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      (Symbols.space_dashboard_rounded, 'Главная'),
-      (Symbols.receipt_long_rounded, 'Операции'),
-      (Symbols.account_balance_wallet_rounded, 'Счета'),
-      (Symbols.grid_view_rounded, 'Категории'),
-      (Symbols.bar_chart_4_bars_rounded, 'Аналитика'),
+      (LucideIcons.house, LucideIcons500.house, 'Главная'),
+      (LucideIcons.receiptText, LucideIcons500.receiptText, 'Операции'),
+      (LucideIcons.wallet, LucideIcons500.wallet, 'Счета'),
+      (LucideIcons.layoutGrid, LucideIcons500.layoutGrid, 'Категории'),
+      (
+        LucideIcons.chartNoAxesColumnIncreasing,
+        LucideIcons500.chartNoAxesColumnIncreasing,
+        'Аналитика'
+      ),
     ];
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -3200,7 +3216,7 @@ class _NavBar extends StatelessWidget {
                           child: Semantics(
                             button: true,
                             selected: index == i,
-                            label: _tr(item.$2),
+                            label: _tr(item.$3),
                             excludeSemantics: true,
                             onTap: () => onChanged(i),
                             child: InkWell(
@@ -3225,13 +3241,11 @@ class _NavBar extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      item.$1,
+                                      index == i ? item.$2 : item.$1,
                                       color: index == i
                                           ? colors.primary
                                           : colors.onSurfaceVariant,
                                       size: 23,
-                                      weight: index == i ? 600 : 400,
-                                      fill: index == i ? 1 : 0,
                                     ),
                                     const SizedBox(height: 2),
                                     SizedBox(
@@ -3239,7 +3253,7 @@ class _NavBar extends StatelessWidget {
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         child: Text(
-                                          item.$2,
+                                          item.$3,
                                           maxLines: 1,
                                           style: textStyle.copyWith(
                                             fontWeight: index == i

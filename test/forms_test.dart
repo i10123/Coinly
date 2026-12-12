@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:coinly/main.dart' as coinly;
@@ -220,7 +221,7 @@ void main() {
       (_) {},
     );
 
-    final dateButton = find.byIcon(Icons.calendar_today_outlined);
+    final dateButton = find.byIcon(LucideIcons.calendar);
     await tester.ensureVisible(dateButton);
     await tester.tap(dateButton);
     await tester.pumpAndSettle();

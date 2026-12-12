@@ -95,7 +95,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
             foregroundColor: active ? colors.primary : colors.onSurfaceVariant,
             backgroundColor: active ? colors.primaryContainer : colors.surface,
           ),
-          icon: Icon(icon, size: 22),
+          icon: _CoinlyIcon(icon, size: 22),
         ),
         if (badge > 0)
           Positioned(
@@ -185,7 +185,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 setState(() => _filter = _filter.copyWith(query: value)),
             decoration: InputDecoration(
               hintText: _tr('Название, категория, счёт или сумма'),
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: const _CoinlyIcon(Icons.search_rounded),
               suffixIcon: _searchController.text.isEmpty
                   ? null
                   : IconButton(
@@ -194,7 +194,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                         _searchController.clear();
                         _filter = _filter.copyWith(query: '');
                       }),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const _CoinlyIcon(Icons.close_rounded),
                     ),
             ),
           ),
@@ -212,7 +212,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     tooltip: _tr('Предыдущий месяц'),
                     onPressed: () => setState(() => selectedMonth =
                         DateTime(selectedMonth.year, selectedMonth.month - 1)),
-                    icon: const Icon(Icons.chevron_left_rounded),
+                    icon: const _CoinlyIcon(Icons.chevron_left_rounded),
                   ),
                   Expanded(
                     child: Text(
@@ -226,7 +226,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     onPressed: canGoNext
                         ? () => setState(() => selectedMonth = nextMonth)
                         : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
+                    icon: const _CoinlyIcon(Icons.chevron_right_rounded),
                   ),
                 ]),
               if (filter.isActive)

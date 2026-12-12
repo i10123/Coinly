@@ -84,4 +84,33 @@ Total tax $8.91
 
     expect(receipt, isNull);
   });
+
+  test('repairs noisy decimal tokens and mixed alphabet labels', () {
+    expect(parseReceiptAmount('I T 0 Г O  12 , З О BYN'), 12.30);
+    expect(parseReceiptAmount('Итого 20,00\nК 0ПЛАТЕ: 18. 9О'), 18.90);
+    expect(parseReceiptAmount('ИТОГ0 НДС 2,ОО'), isNull);
+    expect(parseReceiptAmount('ИТОГО 1234'), isNull);
+  });
+
+  test('only accepts an unambiguous card payment', () {
+    expect(parseReceiptAmount('Оплата картой: 17,5О BYN'), 17.50);
+    expect(parseReceiptAmount('Карта ****1234'), isNull);
+    expect(parseReceiptAmount('Карта 11,00\nНаличные 5,00'), isNull);
+    expect(parseReceiptAmount('Карта 11,00\nКарта 5,00'), isNull);
+  });
+
+  test('reads both photographed receipts from single block OCR', () {
+    expect(
+        parseReceiptAmount('ИТОГО К ОПЛАТЕ! 8.88\nНаличными: УР\nСдача: 912'),
+        8.88);
+    expect(
+        parseReceiptAmount(
+            'Суннё операции:\n13,90 ВУМ\nоў ~ 13.90 1.000 11.90\nИтого к ОПЛАТЕ 1490\nБанк. пл, картой: і 43.90'),
+        13.90);
+    expect(
+        parseReceiptAmount('Суннё операции:\n13,30 ВУМ.\n~ 13.90 1.000 11.90'),
+        isNull);
+    expect(parseReceiptAmount('Сумма операции:\n13,90 BYN'), 13.90);
+    expect(parseReceiptAmount('Сумма операции: 13,90 BYN\nОТКАЗ'), isNull);
+  });
 }

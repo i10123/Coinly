@@ -315,50 +315,39 @@ class _CoverLines extends CustomPainter {
   bool shouldRepaint(_CoverLines oldDelegate) => false;
 }
 
-class _ThemeMistPainter extends CustomPainter {
-  const _ThemeMistPainter(this.progress, this.dark);
+class _ThemeRevealPainter extends CustomPainter {
+  _ThemeRevealPainter(this.frame, this.origin, this.animation)
+      : super(repaint: animation);
 
-  static const coverAt = .52;
-  final double progress;
-  final bool dark;
+  final ui.Image frame;
+  final Offset origin;
+  final Animation<double> animation;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final origin = Offset(size.width * (dark ? .73 : .27), size.height * .24);
-    final maxRadius = math.sqrt(
-      math.pow(math.max(origin.dx, size.width - origin.dx), 2) +
-          math.pow(size.height - origin.dy, 2),
-    );
-    final covered = progress >= coverAt;
-    final spread = Curves.easeInOutCubic.transform(
-      (progress / coverAt).clamp(0, 1),
-    );
-    final release = Curves.easeOutCubic.transform(
-      ((progress - coverAt) / (1 - coverAt)).clamp(0, 1),
-    );
-    final opacity = covered ? 1 - release : math.min(1.0, progress / .12);
-    final radius = maxRadius * (.04 + 1.63 * spread - .3 * release);
-    final core = dark ? _navy : const Color(0xFFF2F3F9);
-    final rim = dark ? const Color(0xFF41486F) : const Color(0xFFD8DCFF);
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            core.withValues(alpha: opacity),
-            core.withValues(alpha: opacity),
-            rim.withValues(alpha: opacity * .67),
-            rim.withValues(alpha: 0),
-          ],
-          stops: const [0, .63, .82, 1],
-        ).createShader(Rect.fromCircle(center: origin, radius: radius)),
-    );
+    final bounds = Offset.zero & size;
+    final farthest = Offset(
+      math.max(origin.dx, size.width - origin.dx),
+      math.max(origin.dy, size.height - origin.dy),
+    ).distance;
+    final radius = farthest * Curves.easeOutCubic.transform(animation.value);
+    final mask = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(bounds)
+      ..addOval(Rect.fromCircle(center: origin, radius: radius));
+    canvas.save();
+    canvas.clipPath(mask);
+    canvas.drawImageRect(
+        frame,
+        Rect.fromLTWH(0, 0, frame.width.toDouble(), frame.height.toDouble()),
+        bounds,
+        Paint()..filterQuality = FilterQuality.low);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_ThemeMistPainter oldDelegate) =>
-      progress != oldDelegate.progress || dark != oldDelegate.dark;
+  bool shouldRepaint(_ThemeRevealPainter oldDelegate) =>
+      frame != oldDelegate.frame || origin != oldDelegate.origin;
 }
 
 class _CoinlyMark extends StatelessWidget {

@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
@@ -32,7 +31,7 @@ internal object ReceiptOcr {
             StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue(),
         ).setMethodCallHandler { call, result ->
-            if (call.method !in listOf("recognize", "recognizeReceiptLayout", "detectCodes")) {
+            if (call.method !in listOf("recognize", "recognizeBlock", "recognizeReceiptLayout", "detectCodes")) {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
@@ -46,7 +45,7 @@ internal object ReceiptOcr {
                 try {
                     result.success(
                         if (call.method == "detectCodes") detectCodes(bitmap)
-                        else recognize(context, bitmap, call.method == "recognizeReceiptLayout"),
+                        else recognize(context, bitmap, call.method),
                     )
                 } finally {
                     bitmap.recycle()
@@ -85,7 +84,8 @@ internal object ReceiptOcr {
         }
     }
 
-    private fun recognize(context: Context, bitmap: Bitmap, enhance: Boolean): String {
+    private fun recognize(context: Context, bitmap: Bitmap, method: String): String {
+        val enhance = method == "recognizeReceiptLayout"
         val directory = File(context.noBackupFilesDir, "receipt-ocr-4.1.0")
         val tessdata = File(directory, "tessdata")
         check(tessdata.isDirectory || tessdata.mkdirs())
@@ -103,7 +103,7 @@ internal object ReceiptOcr {
         val engine = TessBaseAPI()
         try {
             check(engine.init(directory.path, languages.joinToString("+")))
-            if (enhance) engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
+            if (method != "recognize") engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
             engine.setImage(input)
             return engine.utF8Text
         } finally {
@@ -113,19 +113,54 @@ internal object ReceiptOcr {
     }
 
     private fun enhanceReceipt(bitmap: Bitmap): Bitmap {
-        val scale = (1100f / bitmap.width).coerceIn(1f, 2f)
-        val width = (bitmap.width * scale).toInt()
-        val height = (bitmap.height * scale).toInt()
+        val scale = minOf((1400f / bitmap.width).coerceIn(1f, 2.5f),
+            3400f / maxOf(bitmap.width, bitmap.height))
+        val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(floatArrayOf(
-                .32f, .80f, .13f, 0f, -23f,
-                .32f, .80f, .13f, 0f, -23f,
-                .32f, .80f, .13f, 0f, -23f,
-                0f, 0f, 0f, 1f, 0f,
-            ))
+        Canvas(output).drawBitmap(bitmap, null, Rect(0, 0, width, height),
+            Paint(Paint.FILTER_BITMAP_FLAG))
+
+        // Keep only luminance and a rolling window of column sums. A full
+        // integral image would require another 32 MB on a 2400 x 3400 photo.
+        val gray = ByteArray(width * height)
+        val row = IntArray(width)
+        for (y in 0 until height) {
+            output.getPixels(row, 0, width, 0, y, width, 1)
+            for (x in row.indices) {
+                val c = row[x]
+                gray[y * width + x] = ((77 * (c shr 16 and 255) +
+                    150 * (c shr 8 and 255) + 29 * (c and 255)) shr 8).toByte()
+            }
         }
-        Canvas(output).drawBitmap(bitmap, null, Rect(0, 0, width, height), paint)
+        fun lum(i: Int) = gray[i].toInt() and 255
+        val radius = (width / 32).coerceIn(18, 72)
+        val columns = IntArray(width)
+        fun addRow(y: Int, sign: Int) {
+            for (x in row.indices) columns[x] += sign * lum(y * width + x)
+        }
+        for (y in 0 until minOf(radius, height)) addRow(y, 1)
+        for (y in 0 until height) {
+            if (y + radius < height) addRow(y + radius, 1)
+            if (y > radius) addRow(y - radius - 1, -1)
+            val rows = minOf(height, y + radius + 1) - maxOf(0, y - radius)
+            var sum = 0
+            for (x in 0 until minOf(radius, width)) sum += columns[x]
+            for (x in row.indices) {
+                if (x + radius < width) sum += columns[x + radius]
+                if (x > radius) sum -= columns[x - radius - 1]
+                val count = minOf(width, x + radius + 1) - maxOf(0, x - radius)
+                val background = sum / (rows * count)
+                val i = y * width + x
+                val ink = lum(i)
+                val edge = if (x in 1 until width - 1 && y in 1 until height - 1)
+                    ink - (lum(i - 1) + lum(i + 1) + lum(i - width) + lum(i + width)) / 4
+                else 0
+                val value = (250 + 4 * (ink - background) + 2 * edge).coerceIn(0, 255)
+                row[x] = -0x1000000 or (value * 0x010101)
+            }
+            output.setPixels(row, 0, width, 0, y, width, 1)
+        }
         return output
     }
 }

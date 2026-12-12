@@ -162,7 +162,7 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
             foregroundColor: theme.colorScheme.onSurfaceVariant,
           ),
           tooltip: _tr(visible ? 'Скрыть пароль' : 'Показать пароль'),
-          icon: Icon(
+          icon: _CoinlyIcon(
             visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
           ),
           onPressed: () => setState(() {

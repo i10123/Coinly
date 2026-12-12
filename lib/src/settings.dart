@@ -54,7 +54,7 @@ class SettingsPage extends StatefulWidget {
   final AppLanguage language;
   final Future<void> Function(AppLanguage language) onLanguageChanged;
   final Future<void> Function() onClearData;
-  final VoidCallback? onThemeChanged;
+  final ValueChanged<Offset>? onThemeChanged;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -283,7 +283,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _selectionMark(BuildContext context, bool selected) => selected
-      ? Icon(Icons.check_circle_rounded,
+      ? _CoinlyIcon(Icons.check_circle_rounded,
           color: Theme.of(context).colorScheme.primary)
       : const SizedBox.shrink();
 
@@ -367,15 +367,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       : null,
                 ),
                 if (_hasPin) ...[
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Text(
-                      'Если биометрия недоступна, для входа используется PIN.',
-                      style:
-                          theme.textTheme.bodySmall?.copyWith(color: secondary),
-                    ),
-                  ),
                   _SettingsRow(
                     icon: Icons.timer_outlined,
                     color: theme.colorScheme.tertiary,
@@ -502,7 +493,7 @@ class _ThemeChoice extends StatelessWidget {
   });
 
   final bool dark, selected;
-  final VoidCallback onTap;
+  final ValueChanged<Offset> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -521,7 +512,12 @@ class _ThemeChoice extends StatelessWidget {
         shape: border,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: selected ? null : onTap,
+          onTap: selected
+              ? null
+              : () {
+                  final box = context.findRenderObject()! as RenderBox;
+                  onTap(box.localToGlobal(box.size.center(Offset.zero)));
+                },
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Column(
@@ -535,7 +531,7 @@ class _ThemeChoice extends StatelessWidget {
                       color: preview,
                       borderRadius: BorderRadius.circular(13),
                     ),
-                    child: Icon(
+                    child: _CoinlyIcon(
                       dark
                           ? Icons.dark_mode_outlined
                           : Icons.light_mode_outlined,
@@ -552,7 +548,7 @@ class _ThemeChoice extends StatelessWidget {
                     ),
                   ),
                   if (selected)
-                    Icon(Icons.check_circle_rounded,
+                    _CoinlyIcon(Icons.check_circle_rounded,
                         color: colors.primary, size: 17),
                 ]),
               ],
@@ -652,7 +648,7 @@ class _SettingsRow extends StatelessWidget {
         style:
             theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
       ),
-      trailing: Icon(
+      trailing: _CoinlyIcon(
         Icons.chevron_right_rounded,
         color: onTap == null ? theme.disabledColor : colors.onSurfaceVariant,
       ),
@@ -1011,7 +1007,7 @@ class _PinPanel extends StatelessWidget {
                   _Cover(
                     child: Column(
                       children: [
-                        Icon(icon, color: accent, size: 30),
+                        _CoinlyIcon(icon, color: accent, size: 30),
                         const SizedBox(height: 12),
                         Text(title,
                             style: theme.textTheme.headlineSmall
@@ -1150,7 +1146,7 @@ class _PinCellsFieldState extends State<PinCellsField> {
                           height: 62,
                           child: Center(
                             child: isFilled
-                                ? Icon(Icons.circle,
+                                ? _CoinlyIcon(Icons.circle,
                                     size: 10, color: colors.onSurface)
                                 : null,
                           ),
@@ -1364,7 +1360,7 @@ class _PinGateState extends State<PinGate> with _PinLockTimer<PinGate> {
               child: SizedBox.square(
                 dimension: 20,
                 child: MediaQuery.disableAnimationsOf(context)
-                    ? const Icon(Icons.hourglass_top_rounded, size: 20)
+                    ? const _CoinlyIcon(Icons.hourglass_top_rounded, size: 20)
                     : const CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
@@ -1373,7 +1369,7 @@ class _PinGateState extends State<PinGate> with _PinLockTimer<PinGate> {
             const SizedBox(height: 10),
             TextButton.icon(
               onPressed: _biometricWorking ? null : _authenticateBiometrics,
-              icon: const Icon(Icons.fingerprint_rounded),
+              icon: const _CoinlyIcon(Icons.fingerprint_rounded),
               label: Text(_biometricWorking
                   ? 'Ожидаем подтверждение…'
                   : 'Войти по биометрии'),
