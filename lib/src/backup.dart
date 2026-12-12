@@ -13,6 +13,21 @@ class CoinlyBackup {
     hashLength: 32,
   );
 
+  // Version 3 is the existing data-only format. Never include credentials.
+  static Future<Uint8List> exportPlain(AppData data, DateTime createdAt) =>
+      Isolate.run(() {
+        final bytes = utf8.encode(jsonEncode({
+          'format': format,
+          'version': 3,
+          'createdAt': createdAt.toIso8601String(),
+          'data': data.toJson(),
+        }));
+        if (bytes.length > maxBytes) {
+          throw const FormatException('Backup is too large');
+        }
+        return bytes;
+      });
+
   static Future<Uint8List> encrypt(
           Map<String, dynamic> payload, String password) =>
       Isolate.run(() async {
@@ -71,12 +86,14 @@ class CoinlyBackup {
       });
 }
 
-Future<String?> _showBackupPasswordSheet(
+typedef _BackupChoice = ({String? password});
+
+Future<_BackupChoice?> _showBackupPasswordSheet(
   BuildContext context, {
   required bool creating,
   bool retry = false,
 }) =>
-    _showCoinlySheet<String>(
+    _showCoinlySheet<_BackupChoice>(
       context,
       (_) => _BackupPasswordSheet(creating: creating, retry: retry),
       smoothKeyboard: true,
@@ -102,6 +119,7 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
   final _passwordFocus = FocusNode();
   final _confirmationFocus = FocusNode();
   Animation<double>? _openingAnimation;
+  bool _plain = false;
   bool _passwordVisible = false;
   bool _confirmationVisible = false;
 
@@ -124,7 +142,7 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
     if (status != AnimationStatus.completed) return;
     _openingAnimation?.removeStatusListener(_focusPassword);
     _openingAnimation = null;
-    if (!_confirmationFocus.hasFocus) _passwordFocus.requestFocus();
+    if (!_plain && !_confirmationFocus.hasFocus) _passwordFocus.requestFocus();
   }
 
   @override
@@ -137,7 +155,10 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
   }
 
   void _submit() {
-    if (_form.currentState!.validate()) Navigator.pop(context, _password.text);
+    if (_plain || _form.currentState!.validate()) {
+      final _BackupChoice choice = (password: _plain ? null : _password.text);
+      Navigator.pop(context, choice);
+    }
   }
 
   Widget _passwordField({bool confirmation = false}) {
@@ -200,15 +221,26 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
         children: [
           _SheetHeading(
             title: widget.creating ? 'Новая резервная копия' : 'Пароль копии',
-            icon: Icons.lock_outline_rounded,
+            icon: _plain ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
             onClose: () => Navigator.pop(context),
           ),
           if (widget.creating) ...[
             const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Без пароля'),
+              value: _plain,
+              onChanged: (value) {
+                FocusScope.of(context).unfocus();
+                setState(() => _plain = value);
+              },
+            ),
             Text(
-              'Пароль защищает данные и реквизиты карт. Он понадобится для восстановления.',
+              _plain
+                  ? 'Любой, у кого есть файл, сможет прочитать и изменить ваши финансовые данные. Реквизиты карт, настройки и PIN в копию не войдут.'
+                  : 'Пароль защищает данные и реквизиты карт. Он понадобится для восстановления.',
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
+                color: _plain ? scheme.error : scheme.onSurfaceVariant,
               ),
             ),
           ] else if (widget.retry) ...[
@@ -229,14 +261,18 @@ class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
             ),
           ],
           const SizedBox(height: 18),
-          _passwordField(),
-          if (widget.creating) ...[
+          if (!_plain) _passwordField(),
+          if (widget.creating && !_plain) ...[
             const SizedBox(height: 10),
             _passwordField(confirmation: true),
           ],
           const SizedBox(height: 16),
           _SheetPrimaryButton(
-            label: widget.creating ? 'Создать копию' : 'Открыть копию',
+            label: _plain
+                ? 'Создать без пароля'
+                : widget.creating
+                    ? 'Создать копию'
+                    : 'Открыть копию',
             onPressed: _submit,
           ),
         ],

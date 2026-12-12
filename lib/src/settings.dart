@@ -434,7 +434,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.file_upload_outlined,
                   color: _mint,
                   title: 'Экспортировать данные',
-                  subtitle: 'Сохранить данные, карты и настройки под паролем',
+                  subtitle: 'Сохранить данные с паролем или без него',
                   onTap: _handlingBackup
                       ? null
                       : () => _handleBackup(widget.onExportData),

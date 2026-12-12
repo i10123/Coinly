@@ -383,6 +383,10 @@ const _englishStrings = <String, String>{
   'Скопировать': 'Copy',
   'Номер карты скопирован': 'Card number copied',
   'Новая резервная копия': 'New backup',
+  'Без пароля': 'Without a password',
+  'Создать без пароля': 'Create without a password',
+  'Любой, у кого есть файл, сможет прочитать и изменить ваши финансовые данные. Реквизиты карт, настройки и PIN в копию не войдут.':
+      'Anyone with the file can read and modify your financial data. Card details, settings and PIN are excluded.',
   'Пароль копии': 'Backup password',
   'Пароль защищает данные и реквизиты карт. Он понадобится для восстановления.':
       'The password protects your data and card details. You’ll need it to restore the backup.',
@@ -455,8 +459,8 @@ const _englishStrings = <String, String>{
   'Нажмите ещё раз, чтобы выйти': 'Press back again to exit',
   'Данные': 'Data',
   'Экспортировать данные': 'Export data',
-  'Сохранить данные, карты и настройки под паролем':
-      'Save data, cards, and settings with a password',
+  'Сохранить данные с паролем или без него':
+      'Save data with or without a password',
   'Импортировать данные': 'Import data',
   'Выбрать резервную копию Coinly (.json)': 'Choose a Coinly backup (.json)',
   'Поделиться операциями': 'Share transactions',
@@ -2467,19 +2471,25 @@ class _CoinlyHomeState extends State<CoinlyHome> {
 
   Future<void> _exportData() async {
     try {
-      final password = await _showBackupPasswordSheet(context, creating: true);
-      if (password == null || !mounted) return;
+      final choice = await _showBackupPasswordSheet(context, creating: true);
+      if (choice == null || !mounted) return;
+      final password = choice.password;
       final now = DateTime.now();
       final fileName =
-          'coinly-backup-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.json';
-      final settings = await widget.storage.backupSettings(dark: widget.dark);
-      if (!mounted) return;
-      final bytes = await CoinlyBackup.encrypt({
-        'createdAt': now.toIso8601String(),
-        'data': _dataSnapshot().toJson(),
-        'cards': _cards.map((card) => card.toJson()).toList(),
-        'settings': settings,
-      }, password);
+          'coinly-${password == null ? 'plain' : 'backup'}-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.json';
+      final Uint8List bytes;
+      if (password == null) {
+        bytes = await CoinlyBackup.exportPlain(_dataSnapshot(), now);
+      } else {
+        final settings = await widget.storage.backupSettings(dark: widget.dark);
+        if (!mounted) return;
+        bytes = await CoinlyBackup.encrypt({
+          'createdAt': now.toIso8601String(),
+          'data': _dataSnapshot().toJson(),
+          'cards': _cards.map((card) => card.toJson()).toList(),
+          'settings': settings,
+        }, password);
+      }
       if (!mounted) return;
       final target = await FilePicker.saveFile(
         dialogTitle: _tr('Куда сохранить резервную копию?'),
@@ -2652,11 +2662,12 @@ class _CoinlyHomeState extends State<CoinlyHome> {
       var retry = false;
       while (payload == null) {
         if (!mounted) return;
-        final password = await _showBackupPasswordSheet(
+        final choice = await _showBackupPasswordSheet(
           context,
           creating: false,
           retry: retry,
         );
+        final password = choice?.password;
         if (password == null || !mounted) return;
         payload = await CoinlyBackup.decrypt(decoded, password);
         retry = true;
